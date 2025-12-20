@@ -1,0 +1,46 @@
+name: Build Flutter APK from ZIP
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      # Step 1: Checkout the repo
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      # Step 2: Unzip the Flutter project
+      - name: Unzip Flutter app
+        run: |
+          mkdir app
+          unzip -o app.zip -d app
+
+      # Step 3: Setup Flutter environment
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.13.0'  # choose your Flutter version
+
+      # Step 4: Install dependencies
+      - name: Get Flutter packages
+        run: |
+          cd app
+          flutter pub get
+
+      # Step 5: Build APK (release version)
+      - name: Build APK
+        run: |
+          cd app
+          flutter build apk --release
+
+      # Step 6: Upload the APK as an artifact
+      - name: Upload APK
+        uses: actions/upload-artifact@v3
+        with:
+          name: app-release.apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
