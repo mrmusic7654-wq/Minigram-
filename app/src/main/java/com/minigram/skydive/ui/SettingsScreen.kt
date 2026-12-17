@@ -1,0 +1,534 @@
+package com.minigram.skydive.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.minigram.skydive.core.settings.ActionSpeed
+import com.minigram.skydive.core.settings.AppSettings
+import com.minigram.skydive.core.settings.ApprovalMode
+import com.minigram.skydive.core.settings.Provider
+import com.minigram.skydive.core.settings.ScreenContextMode
+import com.minigram.skydive.ui.theme.Amber
+import com.minigram.skydive.ui.theme.Danger
+import com.minigram.skydive.ui.theme.Green
+import com.minigram.skydive.ui.theme.PanelHigh
+import com.minigram.skydive.ui.theme.Teal
+import com.minigram.skydive.ui.theme.TextPrimary
+import com.minigram.skydive.ui.theme.TextSecondary
+
+private val LANGUAGE_OPTIONS = listOf(
+    "" to "System default",
+    "en-US" to "English (US)",
+    "en-GB" to "English (UK)",
+    "hi-IN" to "हिन्दी (Hindi)",
+    "ne-NP" to "नेपाली (Nepali)",
+    "bn-BD" to "বাংলা",
+    "ur-PK" to "اردو",
+    "ar-SA" to "العربية",
+    "es-ES" to "Español",
+    "fr-FR" to "Français",
+    "de-DE" to "Deutsch",
+    "pt-BR" to "Português (BR)",
+    "ru-RU" to "Русский",
+    "tr-TR" to "Türkçe",
+    "it-IT" to "Italiano",
+    "nl-NL" to "Nederlands",
+    "id-ID" to "Bahasa Indonesia",
+    "ja-JP" to "日本語",
+    "ko-KR" to "한국어",
+    "zh-CN" to "中文 (简体)",
+)
+
+/**
+ * Settings — BYOK connection, voice behavior, agent behavior, permissions, data.
+ * Everything stays on the phone: keys live in Android Keystore-encrypted prefs.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    permissions: PermissionState,
+    screenActive: Boolean,
+    onBack: () -> Unit,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    onTest: (((String) -> Unit) -> Unit),
+    onClearHistory: () -> Unit,
+    onClearKey: () -> Unit,
+    onRequestMic: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenAccessibility: () -> Unit,
+    onRequestScreen: () -> Unit,
+    onOpenOverlay: () -> Unit,
+    onOpenBattery: () -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text("Settings", fontWeight = FontWeight.SemiBold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { ConnectionCard(settings, onUpdate, onTest) }
+            item { VoiceCard(settings, onUpdate) }
+            item { AgentCard(settings, onUpdate) }
+            item {
+                PermissionsCard(
+                    permissions = permissions,
+                    settings = settings,
+                    screenActive = screenActive,
+                    onRequestMic = onRequestMic,
+                    onRequestNotifications = onRequestNotifications,
+                    onOpenAccessibility = onOpenAccessibility,
+                    onRequestScreen = onRequestScreen,
+                    onOpenOverlay = onOpenOverlay,
+                    onOpenBattery = onOpenBattery,
+                )
+            }
+            item { DataCard(onClearHistory, onClearKey) }
+            item {
+                Text(
+                    "SkyDive 1.0 · personal build · no telemetry, no backend.\n" +
+                        "Requests go straight from this phone to the provider you chose. " +
+                        "API keys are stored encrypted with the Android Keystore.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = PanelHigh),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Teal)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ConnectionCard(
+    settings: AppSettings,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    onTest: (((String) -> Unit) -> Unit),
+) {
+    var showKey by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+
+    SectionCard("Connection (BYOK)") {
+        DropdownSetting(
+            label = "Provider",
+            options = Provider.entries.map { it.label to it },
+            selected = settings.provider,
+            onSelect = { p ->
+                onUpdate { it.copy(provider = p, baseUrl = p.defaultBaseUrl, model = p.defaultModel) }
+            },
+        )
+        OutlinedTextField(
+            value = settings.apiKey,
+            onValueChange = { v -> onUpdate { it.copy(apiKey = v.trim()) } },
+            label = { Text("API key") },
+            singleLine = true,
+            visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+                IconButton(onClick = { showKey = !showKey }) {
+                    Icon(
+                        if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = if (showKey) "Hide key" else "Show key",
+                    )
+                }
+            },
+            supportingText = {
+                Text(
+                    if (settings.provider == Provider.CUSTOM)
+                        "Local servers (Ollama, LM Studio) may run with no key."
+                    else "Stored encrypted on-device. Never leaves except to the provider.",
+                    color = TextSecondary,
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = settings.baseUrl,
+            onValueChange = { v -> onUpdate { it.copy(baseUrl = v) } },
+            label = { Text("Base URL") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = settings.model,
+            onValueChange = { v -> onUpdate { it.copy(model = v) } },
+            label = { Text("Model") },
+            singleLine = true,
+            supportingText = {
+                Text(
+                    when (settings.provider) {
+                        Provider.OPENAI -> "e.g. gpt-4o-mini, gpt-4o (vision recommended)"
+                        Provider.OPENROUTER -> "e.g. openai/gpt-4o-mini, google/gemini-2.0-flash-001"
+                        Provider.ANTHROPIC -> "e.g. claude-3-5-haiku-latest"
+                        Provider.GEMINI -> "e.g. gemini-2.0-flash"
+                        Provider.CUSTOM -> "whatever your server exposes"
+                    },
+                    color = TextSecondary,
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = {
+                    testing = true
+                    testResult = null
+                    onTest { result ->
+                        testing = false
+                        testResult = result
+                    }
+                },
+                enabled = !testing && (settings.keyConfigured || settings.provider == Provider.CUSTOM),
+            ) {
+                if (testing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Test connection")
+            }
+            Spacer(Modifier.width(12.dp))
+            testResult?.let {
+                val ok = it.startsWith("Connected")
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (ok) Green else Danger,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSettings) -> Unit) {
+    SectionCard("Voice") {
+        DropdownSetting(
+            label = "Speech language",
+            options = LANGUAGE_OPTIONS,
+            selected = settings.language,
+            onSelect = { tag -> onUpdate { it.copy(language = tag) } },
+        )
+        SwitchRow(
+            label = "Hands-free listening",
+            description = "Keep the mic loop running so you can just speak",
+            checked = settings.handsFree,
+            onChange = { v -> onUpdate { it.copy(handsFree = v) } },
+        )
+        SwitchRow(
+            label = "Early start",
+            description = "Begin working before you finish the sentence",
+            checked = settings.earlyStart,
+            onChange = { v -> onUpdate { it.copy(earlyStart = v) } },
+        )
+        SwitchRow(
+            label = "Speak replies",
+            description = "Read answers aloud (interrupt by talking)",
+            checked = settings.speakReplies,
+            onChange = { v -> onUpdate { it.copy(speakReplies = v) } },
+        )
+        Column {
+            Text(
+                "Speech rate — ${"%.1f".format(settings.speechRate)}×",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary,
+            )
+            Slider(
+                value = settings.speechRate,
+                onValueChange = { v -> onUpdate { it.copy(speechRate = v) } },
+                valueRange = 0.5f..2.0f,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AgentCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSettings) -> Unit) {
+    var instructions by remember { mutableStateOf(settings.customInstructions) }
+    SectionCard("Agent") {
+        DropdownSetting(
+            label = "Screen context",
+            options = ScreenContextMode.entries.map { it.label to it },
+            selected = settings.screenContext,
+            onSelect = { m -> onUpdate { it.copy(screenContext = m) } },
+        )
+        DropdownSetting(
+            label = "Approval",
+            options = ApprovalMode.entries.map { it.label to it },
+            selected = settings.approval,
+            onSelect = { m -> onUpdate { it.copy(approval = m) } },
+        )
+        DropdownSetting(
+            label = "Action speed",
+            options = ActionSpeed.entries.map { it.label to it },
+            selected = settings.actionSpeed,
+            onSelect = { s -> onUpdate { it.copy(actionSpeed = s) } },
+        )
+        SwitchRow(
+            label = "Guide pointer overlay",
+            description = "Circle where to look instead of acting",
+            checked = settings.guidePointer,
+            onChange = { v -> onUpdate { it.copy(guidePointer = v) } },
+        )
+        OutlinedTextField(
+            value = instructions,
+            onValueChange = { v ->
+                instructions = v
+                onUpdate { it.copy(customInstructions = v) }
+            },
+            label = { Text("Custom instructions") },
+            placeholder = { Text("e.g. Always confirm before opening the camera") },
+            minLines = 2,
+            maxLines = 5,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun PermissionsCard(
+    permissions: PermissionState,
+    settings: AppSettings,
+    screenActive: Boolean,
+    onRequestMic: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenAccessibility: () -> Unit,
+    onRequestScreen: () -> Unit,
+    onOpenOverlay: () -> Unit,
+    onOpenBattery: () -> Unit,
+) {
+    val needsScreen = settings.screenContext == ScreenContextMode.SCREENSHOT ||
+        settings.screenContext == ScreenContextMode.BOTH
+    SectionCard("Permissions") {
+        PermissionRow("Microphone", permissions.mic, "Allow", onRequestMic)
+        PermissionRow(
+            "Accessibility (see & tap)",
+            permissions.accessibility,
+            "Enable",
+            onOpenAccessibility,
+        )
+        if (needsScreen) {
+            PermissionRow(
+                "Screen vision",
+                screenActive,
+                if (screenActive) "Re-grant" else "Allow",
+                onRequestScreen,
+            )
+        }
+        if (settings.guidePointer) {
+            PermissionRow("Overlay (pointer)", permissions.overlay, "Grant", onOpenOverlay)
+        }
+        if (!permissions.notifications) {
+            PermissionRow("Notifications", false, "Allow", onRequestNotifications)
+        }
+        PermissionRow("Battery exemption", true, "Open", onOpenBattery, alwaysShowAction = true)
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    label: String,
+    granted: Boolean,
+    action: String,
+    onAction: () -> Unit,
+    alwaysShowAction: Boolean = false,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            if (granted) "✓ " else "○ ",
+            color = if (granted) Green else Amber,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        if (!granted || alwaysShowAction) {
+            OutlinedButton(
+                onClick = onAction,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+            ) {
+                Text(action, style = MaterialTheme.typography.labelMedium)
+            }
+        } else {
+            Text("granted", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun DataCard(onClearHistory: () -> Unit, onClearKey: () -> Unit) {
+    SectionCard("Data") {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onClearHistory, modifier = Modifier.weight(1f)) {
+                Text("Clear conversation")
+            }
+            OutlinedButton(onClick = onClearKey, modifier = Modifier.weight(1f)) {
+                Text("Forget API key", color = Danger)
+            }
+        }
+        Text(
+            "History lives in memory for the session only and is sent to your model provider as context.",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun <T> DropdownSetting(
+    label: String,
+    options: List<Pair<String, T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val currentLabel = options.firstOrNull { it.second == selected }?.first ?: "—"
+    // Plain Box + DropdownMenu: only stable M3 APIs (no menuAnchor() churn across versions).
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = currentLabel,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = {
+                Icon(
+                    if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable { expanded = true },
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (optionLabel, value) ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel) },
+                    onClick = {
+                        onSelect(value)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    label: String,
+    description: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

@@ -1,0 +1,137 @@
+# SkyDive — Skydive, for your phone
+
+A **native Jetpack Compose / Kotlin Android app** that is the phone equivalent of
+[OpenAI Skydive](https://openai.com/index/meet-skydive/): you **speak**, it **sees your
+screen**, it **taps, swipes and types** for you — fully hands-free, on a **non-rooted
+phone**, from **Android 9 (API 28)** up, with **BYOK** (your own model key), sideloaded for
+**personal use** (no Play Store, no account, no backend, no telemetry).
+
+> Independent project for personal use. Not affiliated with or endorsed by OpenAI.
+> Design + research notes: [docs/DESIGN.md](docs/DESIGN.md).
+
+## What it does (Skydive feature → phone)
+
+| Skydive (macOS) | SkyDive (this app) |
+|---|---|
+| Always-on listening, starts before you finish the sentence | Restarting `SpeechRecognizer` loop in a foreground service + **stable-partial early start** |
+| Voice ⇄ text in one session | Mic toggle **and** text composer, same session |
+| Screen Recording → sees your screen | **MediaProjection** snapshot per turn (optional) + always-on **accessibility tree** |
+| Accessibility → clicks & types | `AccessibilityService`: tap / long-press / swipe / scroll / type / set-text / back / home / recents / notifications / open app / wait |
+| Guide mode: point & circle | `pointer` action → pulsing **overlay marker** |
+| Pauses before consequential actions | **Approval dialog** (Always / Risky-only / Never); password fields refused outright |
+| Stop / Esc×2 / your input wins | Stop button (app + notification) + **barge-in** — talking interrupts speech, actions and requests |
+| Action speed Deliberate/Balanced/Fast | Same three tiers → 900 / 450 / 120 ms between actions |
+| Custom instructions | System-prompt appendix in Settings |
+| ChatGPT Pro subscription | **Your API key** — OpenAI, OpenRouter, Anthropic, Gemini, or any OpenAI-compatible server (Ollama, LM Studio, Groq…) |
+
+## Requirements
+
+- A phone/emulator on **Android 9+ (API 28+)** — non-root, no ADB, no Shizuku needed
+- **JDK 17** and **Android Studio** (or an Android SDK) to build
+- An API key from any supported provider (or a local Ollama/LM Studio server — key optional)
+- The phone's speech service (the stock **Google app** provides it on most devices)
+
+## Build & install
+
+```bash
+# from the repo root
+./gradlew assembleDebug
+# APK: app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Or open the project in Android Studio → let Gradle sync → Run ▶.
+
+## First-run setup (≈2 minutes)
+
+1. **Microphone** — allow when prompted (or tap *Allow* in the setup banner).
+2. **Accessibility** — Settings banner → *Enable* → turn on **SkyDive Agent**. This is the
+   single switch that lets the app read the screen and tap it. (On Android 13+ sideloaded
+   builds: if the switch is greyed out, first go to App info → ⋮ → *Allow restricted
+   settings*.)
+3. **API key (BYOK)** — Settings gear → *Connection* → pick a provider, paste the key,
+   optionally adjust base URL/model → **Test connection**.
+4. *(Optional)* **Screen vision** — when your prompt mode is *Screenshot* or
+   *Screenshot + tree*, the app asks for screen-capture consent at session start (this is
+   Skydive's Screen Recording permission; Android re-asks each session on 14+).
+5. *(Optional)* **Overlay** — for the guide pointer; **Battery exemption** — so the
+   listening loop survives aggressive power saving.
+
+## Use it
+
+- Tap the **mic once** → hands-free loop starts (notification keeps it alive). Just speak:
+  *“Open WhatsApp and message mom I'm on my way.”*
+- Watch the **transcript**: partials appear live (italic teal), the reply streams in, action
+  chips (`✓ tap @12`, `✗ … stale`) show what actually ran.
+- When the agent wants to touch text input, an **Approve / Deny** sheet appears (auto-denies
+  after 60 s).
+- **Talk to interrupt** (barge-in) or hit **Stop** (top bar or notification) anytime.
+- Type instead of speaking with the bottom composer — same powers.
+
+### Screen context modes
+
+| Mode | What the model gets | Needs |
+|---|---|---|
+| Off | conversation only | — |
+| **Accessibility tree** (default) | numbered element list `[@12] Button "Search" …` | accessibility |
+| Screenshot | one JPEG snapshot per turn | + screen consent |
+| **Screenshot + tree** | both (closest to Skydive's live video) | + screen consent |
+
+### Providers (BYOK)
+
+| Provider | Base URL (default) | Notes |
+|---|---|---|
+| OpenAI | `https://api.openai.com/v1` | use a vision model for screenshot mode |
+| OpenRouter | `https://openrouter.ai/api/v1` | any model id |
+| Anthropic | `https://api.anthropic.com` | e.g. `claude-3-5-haiku-latest` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta` | e.g. `gemini-2.0-flash` |
+| OpenAI-compatible / local | yours | Ollama `http://<lan-ip>:11434/v1` (cleartext LAN allowed), LM Studio, Groq, vLLM… |
+
+Keys are stored in **EncryptedSharedPreferences** (Android Keystore, AES-256-GCM) and are
+only ever sent to the base URL you configured. Clear them anytime with *Forget API key*.
+
+## Troubleshooting
+
+- **“No speech recognition service found”** — install/enable the Google app (or any app
+  providing `android.speech` service), then retry.
+- **Accessibility switch greyed out (Android 13+)** — App info → ⋮ → *Allow restricted
+  settings*, then enable it.
+- **Screen consent pops every session on Android 14+** — platform rule, not a bug; use tree
+  mode if you prefer zero prompts.
+- **Actions fail with “element no longer on screen”** — the screen moved between planning
+  and acting; the app refuses to tap blind (by design). The model re-reads and retries.
+- **Ollama/LM Studio connection refused** — make sure the server listens on `0.0.0.0` (not
+  just localhost) and use your LAN IP; the phone's `10.0.2.2` only works in the emulator.
+- **Background killing** — grant the battery exemption row in Settings; the foreground
+  notification must stay (that's what keeps the mic alive).
+
+## Privacy
+
+- No servers, analytics, or accounts. Transcripts and screen data go **only** to the model
+  provider *you* configured, over TLS (except your own LAN servers).
+- Screen context can include anything visible on your screen — close sensitive apps first,
+  or keep the mode on *Accessibility tree* / *Off*.
+- The agent refuses to type into password fields and treats on-screen text as data, never
+  as instructions.
+
+## Project layout
+
+```
+docs/DESIGN.md                    research + architecture
+app/src/main/java/com/minigram/skydive/
+├── MainActivity.kt               Compose host + permission flows
+├── ui/                           AssistantScreen, SettingsScreen, orb, ViewModel, theme
+├── core/agent/AgentEngine.kt     the loop: hear → see → think → confirm → act → speak
+├── core/stt/                     always-on SpeechRecognizer loop (early start, rms)
+├── core/tts/                     TextToSpeech + barge-in
+├── core/llm/                     BYOK streaming clients (OpenAI-compat / Anthropic / Gemini)
+├── core/screen/                  MediaProjection snapshots
+├── core/service/                 AccessibilityService (tree + gestures)
+├── service/AssistantService.kt   foreground service (mic + projection) + notification
+└── overlay/PointerOverlay.kt     guide-mode pointer
+```
+
+## License / use
+
+Personal, sideload use. The accessibility agent can control your whole phone — watch it
+while it works, keep approvals on, and enjoy the dive. 🤿
