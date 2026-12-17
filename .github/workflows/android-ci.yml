@@ -30,6 +30,11 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew testDebugUnitTest --stacktrace 2>&1 | tee test.log || {
+            grep -E "^e: |error: |FAILURE:|What went wrong|Compilation error" test.log \
+              | head -80 \
+              | while IFS= read -r line; do
+                  echo "::error title=Test build::${line//$'\n'/ }"
+                done || true
             python3 -c "
           import glob, re, html
           n = 0
