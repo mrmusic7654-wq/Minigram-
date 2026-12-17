@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ private fun tagFor(kind: AgentEngine.LogKind): Pair<String, androidx.compose.ui.
  * Terminal-style activity log: everything SkyDive heard, replied and did this session,
  * newest at the bottom in monospace.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogScreen(
     log: List<AgentEngine.LogEntry>,

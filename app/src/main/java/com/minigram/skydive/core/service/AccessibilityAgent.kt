@@ -189,7 +189,12 @@ class AccessibilityAgent : AccessibilityService() {
 
     private fun tapLike(action: AgentAction, longPress: Boolean): StepResult {
         val (px, py) = resolvePoint(action) ?: return StepResult(false, "element no longer on screen")
-        val path = Path().apply { moveTo(px.toFloat(), py.toFloat()) }
+        val path = Path().apply {
+            moveTo(px.toFloat(), py.toFloat())
+            // GestureDescription strokes need at least one segment — a 0.02px nudge
+            // keeps a single-point tap valid.
+            lineTo(px.toFloat() + 0.02f, py.toFloat() + 0.02f)
+        }
         val duration = if (longPress) 700L else 60L
         val ok = dispatchPath(path, duration)
         return if (ok) StepResult(true, "ok") else StepResult(false, "gesture rejected")
@@ -420,21 +425,9 @@ class AccessibilityAgent : AccessibilityService() {
     private fun screenH(): Int = resources.displayMetrics.heightPixels
 
     private fun dispatchPath(path: Path, durationMs: Long): Boolean {
-        // GestureDescription needs its own Path type — flatten the graphics path into
-        // line segments along its outline.
-        val gesturePath = GestureDescription.Path.Builder().let { builder ->
-            val measure = android.graphics.PathMeasure(path, false)
-            val pos = FloatArray(2)
-            val length = measure.length
-            val steps = maxOf(2, (length / 6f).toInt())
-            for (i in 0..steps) {
-                measure.getPosTan(length * i / steps, pos, null)
-                if (i == 0) builder.moveTo(pos[0], pos[1]) else builder.lineTo(pos[0], pos[1])
-            }
-            builder.build()
-        }
+        // GestureDescription takes an android.graphics.Path via StrokeDescription directly.
         val gesture = GestureDescription.Builder()
-            .addPath(gesturePath)
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs))
             .setDuration(durationMs)
             .build()
         // Never block the main thread waiting for a main-thread gesture callback.
