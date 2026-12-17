@@ -420,8 +420,21 @@ class AccessibilityAgent : AccessibilityService() {
     private fun screenH(): Int = resources.displayMetrics.heightPixels
 
     private fun dispatchPath(path: Path, durationMs: Long): Boolean {
+        // GestureDescription needs its own Path type — flatten the graphics path into
+        // line segments along its outline.
+        val gesturePath = GestureDescription.Path.Builder().let { builder ->
+            val measure = android.graphics.PathMeasure(path, false)
+            val pos = FloatArray(2)
+            val length = measure.length
+            val steps = maxOf(2, (length / 6f).toInt())
+            for (i in 0..steps) {
+                measure.getPosTan(length * i / steps, pos, null)
+                if (i == 0) builder.moveTo(pos[0], pos[1]) else builder.lineTo(pos[0], pos[1])
+            }
+            builder.build()
+        }
         val gesture = GestureDescription.Builder()
-            .addPath(path)
+            .addPath(gesturePath)
             .setDuration(durationMs)
             .build()
         // Never block the main thread waiting for a main-thread gesture callback.
@@ -431,7 +444,7 @@ class AccessibilityAgent : AccessibilityService() {
         val latch = CountDownLatch(1)
         val dispatched = dispatchGesture(
             gesture,
-            object : GestureDescription.GestureResultCallback() {
+            object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
                     latch.countDown()
                 }

@@ -108,11 +108,10 @@ class ScreenCapturer(private val context: Context) {
             raw.copyPixelsFromBuffer(buffer)
             val clean = if (raw.width != width) Bitmap.createBitmap(raw, 0, 0, width, height) else raw
 
-            val rotation = img.imageInfo.rotationDegrees
-            val rotated = if (rotation != 0) {
-                val m = Matrix().apply { postRotate(rotation.toFloat()) }
-                Bitmap.createBitmap(clean, 0, 0, clean.width, clean.height, m, true)
-            } else clean
+            // VirtualDisplay buffers already match the display's current orientation
+            // (the reader is sized from getRealSize), so no rotation pass is needed —
+            // and android.media.Image exposes no imageInfo/rotationDegrees anyway.
+            val rotated = clean
 
             val scaled = if (rotated.width > maxWidth) {
                 val ratio = maxWidth.toFloat() / rotated.width
@@ -173,9 +172,7 @@ class ScreenCapturer(private val context: Context) {
     }
 
     private fun displayDensity(): Int {
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        @Suppress("DEPRECATION")
-        return wm.defaultDisplay.densityDpi / 2
+        return context.resources.displayMetrics.densityDpi / 2
     }
 
     companion object {
