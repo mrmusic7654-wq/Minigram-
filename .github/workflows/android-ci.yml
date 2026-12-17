@@ -29,12 +29,24 @@ jobs:
       - name: Build debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log || {
-            echo "::error title=Build failed::Gradle assembleDebug exited non-zero — surfacing compiler output below."
-            grep -E "^e: |error: |FAILURE:|Execution failed|What went wrong|Caused by:|Unresolved|Type mismatch|Could not" build.log \
+          ok=0
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log; then
+              ok=1
+              break
+            fi
+            # Real compiler errors will not fix themselves — stop and report.
+            if grep -qE "^e: |error: " build.log; then
+              break
+            fi
+            echo "::warning title=Build attempt ${attempt} failed::Transient failure (e.g. Maven Central 429) — retrying in 25s."
+            sleep 25
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error title=Build failed::Gradle assembleDebug exited non-zero — surfacing output below."
+            grep -E "^e: |error: |FAILURE:|Execution failed|What went wrong|Caused by:|Unresolved|Type mismatch|Could not|429|Too Many Requests" build.log \
               | head -100 \
               | while IFS= read -r line; do
-                  # annotations are plain text; keep them single-line
                   echo "::error title=Compiler::${line//$'\n'/ }"
                 done || true
             {
@@ -44,7 +56,7 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
-          }
+          fi
           ls -la app/build/outputs/apk/debug/
 
       - name: Upload APK
