@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         onClearNotice = vm::clearNotice,
+                        onCopied = vm::copiedToClipboard,
                         nav = nav,
                         onNav = vm::navigate,
                     )
@@ -134,6 +135,7 @@ class MainActivity : ComponentActivity() {
 
                     Nav.LOG -> LogScreen(
                         log = state.log,
+                        onClear = vm::clearLog,
                         nav = nav,
                         onNav = vm::navigate,
                     )

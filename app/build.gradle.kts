@@ -21,6 +21,8 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Personal sideload build: debug-signed so `adb install` works out of the box.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -67,4 +69,9 @@ dependencies {
 
     // EncryptedSharedPreferences (Android Keystore AES-256-GCM) for BYOK keys
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+
+    // JVM unit tests (ActionParser etc.) — org.json is provided at test time because
+    // the android.jar stub throws "not mocked".
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

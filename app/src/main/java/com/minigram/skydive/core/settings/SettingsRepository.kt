@@ -16,6 +16,7 @@ enum class Provider(val label: String, val defaultBaseUrl: String, val defaultMo
     ANTHROPIC("Anthropic", "https://api.anthropic.com", "claude-3-5-haiku-latest"),
     GEMINI("Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.0-flash"),
     GROQ("Groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b"),
+    XAI("xAI Grok", "https://api.x.ai/v1", "grok-4.3"),
     CUSTOM("OpenAI-compatible / local", "http://10.0.2.2:11434/v1", "llama3.2");
 }
 
@@ -45,6 +46,12 @@ enum class ActionSpeed(val label: String, val delayMs: Long) {
 enum class VoiceEngine(val label: String) {
     ANDROID("Android (on-device)"),
     GROQ("Groq (cloud voices)");
+}
+
+/** Who hears the user: the phone's speech service or Groq's cloud Whisper. */
+enum class SttEngine(val label: String) {
+    ANDROID("On-device (Google)"),
+    GROQ("Groq Whisper (cloud)");
 }
 
 /** Groq Orpheus English voices (canopylabs/orpheus-v1-english). */
@@ -79,6 +86,8 @@ data class AppSettings(
     val groqApiKey: String = "",
     val appTheme: AppTheme = AppTheme.CYBERPUNK,
     val floatingCursor: Boolean = false,
+    val sttEngine: SttEngine = SttEngine.ANDROID,
+    val bootStart: Boolean = true,
 ) {
     /** Local endpoints (Ollama etc.) legitimately run with no key. */
     val keyConfigured: Boolean get() = apiKey.isNotBlank() || provider == Provider.CUSTOM
@@ -149,6 +158,8 @@ class SettingsRepository private constructor(context: Context) {
             groqApiKey = prefs.getString(KEY_GROQ_KEY, "") ?: "",
             appTheme = runCatching { AppTheme.valueOf(prefs.getString(KEY_THEME, s.appTheme.name)!!) }.getOrDefault(s.appTheme),
             floatingCursor = prefs.getBoolean(KEY_FLOAT_CURSOR, s.floatingCursor),
+            sttEngine = runCatching { SttEngine.valueOf(prefs.getString(KEY_STT_ENGINE, s.sttEngine.name)!!) }.getOrDefault(s.sttEngine),
+            bootStart = prefs.getBoolean(KEY_BOOT_START, s.bootStart),
         )
     }
 
@@ -195,6 +206,8 @@ class SettingsRepository private constructor(context: Context) {
             .putString(KEY_GROQ_KEY, next.groqApiKey)
             .putString(KEY_THEME, next.appTheme.name)
             .putBoolean(KEY_FLOAT_CURSOR, next.floatingCursor)
+            .putString(KEY_STT_ENGINE, next.sttEngine.name)
+            .putBoolean(KEY_BOOT_START, next.bootStart)
             .apply()
     }
 
@@ -222,6 +235,8 @@ class SettingsRepository private constructor(context: Context) {
         private const val KEY_GROQ_KEY = "groq_key"
         private const val KEY_THEME = "app_theme"
         private const val KEY_FLOAT_CURSOR = "floating_cursor"
+        private const val KEY_STT_ENGINE = "stt_engine"
+        private const val KEY_BOOT_START = "boot_start"
 
         @Volatile
         private var instance: SettingsRepository? = null

@@ -68,6 +68,7 @@ import com.minigram.skydive.core.settings.GROQ_TTS_VOICES
 import com.minigram.skydive.core.settings.Provider
 import com.minigram.skydive.core.settings.ScreenContextMode
 import com.minigram.skydive.ui.theme.LocalExtra
+import com.minigram.skydive.core.settings.SttEngine
 import com.minigram.skydive.core.settings.VoiceEngine
 
 private val LANGUAGE_OPTIONS = listOf(
@@ -261,6 +262,7 @@ private fun ConnectionCard(
                         Provider.GROQ ->
                             "openai/gpt-oss-120b (reasoning) · openai/gpt-oss-20b (fastest) · " +
                                 "qwen/qwen3.8-27b (only Groq model that reads screenshots)"
+                        Provider.XAI -> "e.g. grok-4.7 (flagship) · grok-4.3 (cheap, 1M context)"
                         Provider.CUSTOM -> "whatever your server exposes"
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -314,7 +316,7 @@ private fun VoiceCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
             selected = settings.voiceEngine,
             onSelect = { engine -> onUpdate { it.copy(voiceEngine = engine) } },
         )
-        if (settings.voiceEngine == VoiceEngine.GROQ) {
+        if (settings.voiceEngine == VoiceEngine.GROQ || settings.sttEngine == SttEngine.GROQ) {
             DropdownSetting(
                 label = "Groq voice",
                 options = GROQ_TTS_VOICES.map { it to it },
@@ -350,6 +352,21 @@ private fun VoiceCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
             Text(
                 "Orpheus voices by Canopy Labs — accept the model terms once at " +
                     "console.groq.com. Arabic replies switch to the Arabic model automatically.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownSetting(
+            label = "Speech input (ear)",
+            options = SttEngine.entries.map { it.label to it },
+            selected = settings.sttEngine,
+            onSelect = { e -> onUpdate { it.copy(sttEngine = e) } },
+        )
+        if (settings.sttEngine == SttEngine.GROQ) {
+            Text(
+                "Groq Whisper (whisper-large-v3-turbo): higher accuracy and no Google " +
+                    "speech service needed — barge-in reacts at the end of your sentence. " +
+                    "Uses your Groq key.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -420,6 +437,12 @@ private fun AgentCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
             description = "Circle where to look instead of acting",
             checked = settings.guidePointer,
             onChange = { v -> onUpdate { it.copy(guidePointer = v) } },
+        )
+        SwitchRow(
+            label = "Start after reboot",
+            description = "Resume listening when the phone restarts (permissions already granted)",
+            checked = settings.bootStart,
+            onChange = { v -> onUpdate { it.copy(bootStart = v) } },
         )
         OutlinedTextField(
             value = instructions,

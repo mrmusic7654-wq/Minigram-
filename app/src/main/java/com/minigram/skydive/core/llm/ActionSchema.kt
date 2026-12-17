@@ -94,6 +94,19 @@ object ActionParser {
         return ParsedReply(cleanReply(raw), actions)
     }
 
+    /** Markdown → speakable plain text (TTS reads `#`, `*` and URLs literally). */
+    fun stripForSpeech(text: String): String {
+        var t = text
+        t = Regex("(?s)```.*?```").replace(t, " ")
+        t = Regex("\\[([^\\]]+)\\]\\([^)]*\\)").replace(t, "$1")
+        t = Regex("https?://\\S+").replace(t, " ")
+        t = Regex("(?m)^\\s*#{1,6}\\s*").replace(t, "")
+        t = Regex("(?m)^\\s*[-*+]\\s+").replace(t, "")
+        t = t.replace("**", " ").replace("__", " ").replace('`', ' ')
+        t = Regex("[*_]").replace(t, " ")
+        return t.replace(Regex("\\s+"), " ").trim()
+    }
+
     /** Reply text without the actions fence (what gets shown and spoken). */
     fun cleanReply(raw: String): String {
         val idx = FENCE.find(raw)?.range?.first ?: return raw.trim()

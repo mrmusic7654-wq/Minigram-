@@ -122,7 +122,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startListening() {
         AssistantService.start(context)
-        AgentEngine.startSession(context)
+        // explicit = the user tapped the mic — always open the ear, even with Hands-free off
+        AgentEngine.startSession(context, explicit = true)
         refreshPermissions()
     }
 
@@ -139,6 +140,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     fun deny() = AgentEngine.denyPending()
 
     fun clearNotice() = AgentEngine.clearNotice()
+    fun clearLog() = AgentEngine.clearLog()
+    fun copiedToClipboard() = AgentEngine.notifyUser("Copied to clipboard.")
 
     fun clearHistory() {
         AgentEngine.clearHistory()

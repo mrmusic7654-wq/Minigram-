@@ -1,6 +1,8 @@
 package com.minigram.skydive.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gesture.detectTapGestures
+import androidx.compose.foundation.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +60,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
@@ -92,6 +96,7 @@ fun AssistantScreen(
     onRequestScreen: () -> Unit,
     onOpenOverlay: () -> Unit,
     onClearNotice: () -> Unit,
+    onCopied: () -> Unit,
     nav: Nav,
     onNav: (Nav) -> Unit,
 ) {
@@ -201,7 +206,7 @@ fun AssistantScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(state.messages, key = { it.id }) { msg ->
-                        MessageBubble(msg)
+                        MessageBubble(msg, onCopied)
                     }
                 }
             }
@@ -391,7 +396,8 @@ private fun BannerRow(label: String, action: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MessageBubble(msg: AgentEngine.ChatMessage) {
+private fun MessageBubble(msg: AgentEngine.ChatMessage, onCopied: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
     val isUser = msg.role == AgentEngine.Role.USER
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -409,6 +415,14 @@ private fun MessageBubble(msg: AgentEngine.ChatMessage) {
                     bottomStart = if (isUser) 18.dp else 4.dp,
                     bottomEnd = if (isUser) 4.dp else 18.dp,
                 ),
+                modifier = Modifier.pointerInput(msg.id) {
+                    detectTapGestures(
+                        onLongPress = {
+                            clipboard.setText(AnnotatedString(msg.text))
+                            onCopied()
+                        },
+                    )
+                },
             ) {
                 Text(
                     text = msg.text + if (msg.streaming) " ▍" else "",

@@ -82,6 +82,12 @@ Or open the project in Android Studio → let Gradle sync → Run ▶.
   terms once at console.groq.com. If chat runs on another provider, paste a Groq key in
   the dedicated *Groq API key (for voices)* field. Any failure falls back to the
   on-device Android voice automatically, and talking still interrupts (barge-in).
+- **Groq Whisper STT (cloud ear).** Settings → Voice → *Speech input (ear)* →
+  **Groq Whisper (cloud)** records each utterance locally (16 kHz, amplitude VAD) and
+  transcribes it with `whisper-large-v3-turbo` at `api.groq.com/audio/transcriptions`.
+  Higher accuracy than the on-device recognizer and no Google speech service required;
+  the trade-off is no live partials, so barge-in reacts at the end of your sentence.
+  Needs the Groq key; the mic loop, orb and echo guard behave exactly as before.
 - **Screenshot caveat on Groq:** `gpt-oss` models don't read images — switch the model
   to `qwen/qwen3.8-27b` when *Screen context* is Screenshot / Screenshot + tree.
 
@@ -103,6 +109,7 @@ Or open the project in Android Studio → let Gradle sync → Run ▶.
 | Anthropic | `https://api.anthropic.com` | e.g. `claude-3-5-haiku-latest` |
 | Google Gemini | `https://generativelanguage.googleapis.com/v1beta` | e.g. `gemini-2.0-flash` |
 | **Groq** | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` (reasoning) · `openai/gpt-oss-20b` (fastest) · `qwen/qwen3.8-27b` — the only Groq model that reads screenshots |
+| **xAI Grok** | `https://api.x.ai/v1` | e.g. `grok-4.7` (flagship) · `grok-4.3` (cheap, 1M context) |
 | OpenAI-compatible / local | yours | Ollama `http://<lan-ip>:11434/v1` (cleartext LAN allowed), LM Studio, vLLM… |
 
 Keys are stored in **EncryptedSharedPreferences** (Android Keystore, AES-256-GCM) and are
@@ -124,6 +131,25 @@ with *Forget API key*.
   cursor **on top of other apps** (overlay permission required). **Tap** it for a mini
   menu (TALK / STOP / HIDE), **long-press** to stop immediately, **drag** to move it —
   trigger SkyDive without switching back to its window.
+
+## Reliability & polish
+
+- **Replies are spoken first, then the actions run** — you hear the intent immediately,
+  and talking over the reply cancels the whole announced plan (your voice wins).
+- **Duplicate-utterance suppression** — recognizer loops love repeating the final result;
+  the same command within 2.5 s never runs twice.
+- **Live session notification** — the foreground notification mirrors the engine:
+  *Listening — just speak · Thinking… · Waiting for your approval · Working on the
+  screen… · Speaking…*, plus the live partial transcript while you talk.
+- **Start after reboot** (Settings → Agent) — the mic loop comes back after a restart
+  when permissions are already granted; the Hands-free switch now really gates the loop
+  (off = the ear only opens when you tap the mic).
+- **Time + battery awareness** — every turn tells the model the local date/time and
+  battery level, so "this evening" and "before my battery dies" answers are precise.
+- **Speakable replies** — markdown is stripped before TTS (no more reading `**` aloud).
+- **Long-press any message** to copy it; the Log screen has a clear button.
+- **CI runs JVM unit tests** (`ActionParser` contract) on every push and ships both a
+  debug and a debug-signed release APK artifact.
 
 ## Troubleshooting
 

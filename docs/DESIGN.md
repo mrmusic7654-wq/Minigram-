@@ -251,3 +251,22 @@ Minigram-/
 - Video streaming (Skydive's live feed) — we snapshot per turn; tree mode is the cheap default.
 - Play Store distribution, multi-user/Work profile, enterprise MDM.
 - Spoken approvals (Skydive doesn't support them either).
+
+## 8. Post-v1 hardening (implemented)
+
+Iterations after the first green CI build, each verified by the workflow:
+
+- **Dual STT engines** — `SttInput` abstraction with the on-device
+  `ContinuousSpeechRecognizer` loop and a cloud `GroqSttRecognizer` (amplitude-VAD
+  AudioRecord → WAV → `whisper-large-v3-turbo`). Selected via *Speech input (ear)*.
+- **Perceived latency** — replies are spoken before their actions execute; barge-in
+  (`bargeInIfEcho`) cancels the whole turn instead of only muting TTS.
+- **Idempotent input** — final-utterance dedupe (2.5 s window), rate-limited STT error
+  toasts, echo-guarded Groq transcripts.
+- **Session lifecycle** — Hands-free now gates the mic loop (service auto-restarts honor
+  it; explicit mic taps don't), `BootReceiver` resumes after reboot, the foreground
+  notification mirrors `EngineState.phase`.
+- **Context** — system prompt carries local date/time + timezone + battery; replies are
+  markdown-stripped before TTS; `ActionParser.stripForSpeech` is unit-tested.
+- **Provider coverage** — xAI (`grok-4.3` default) added to the OpenAI-compatible path.
+- **CI** — `testDebugUnitTest` with failure annotations + debug & release artifacts.

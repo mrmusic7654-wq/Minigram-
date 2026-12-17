@@ -17,6 +17,12 @@ import com.minigram.skydive.R
 import com.minigram.skydive.core.agent.AgentEngine
 import com.minigram.skydive.core.screen.ScreenCapturer
 import com.minigram.skydive.core.service.AccessibilityAgent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Hosts the always-on listening session as a foreground service — the reason the mic loop
@@ -57,6 +63,9 @@ class AssistantService : android.app.Service() {
 
     private var capturer: ScreenCapturer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val svcScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var statusJob: Job? = null
+    private var lastStatus = "«init»"
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -83,6 +92,7 @@ class AssistantService : android.app.Service() {
         acquireWakeLock()
         AgentEngine.ensureInitialized(this)
         AgentEngine.startSession(this)
+        startStatusUpdates()
 
         @Suppress("DEPRECATION")
         val code = intent?.getIntExtra(EXTRA_RESULT_CODE, Int.MIN_VALUE) ?: Int.MIN_VALUE
@@ -138,7 +148,38 @@ class AssistantService : android.app.Service() {
         nm.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(): Notification {
+    /** Mirror the engine phase into the notification: "Listening — just speak", "Thinking…". */
+    private fun startStatusUpdates() {
+        if (statusJob != null) return
+        statusJob = svcScope.launch {
+            AgentEngine.state.collect { st ->
+                val text = statusFor(st)
+                if (text != lastStatus) {
+                    lastStatus = text
+                    try {
+                        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                        nm.notify(NOTIF_ID, buildNotification(text))
+                    } catch (t: Throwable) {
+                        /* channel/service racing teardown */
+                    }
+                }
+            }
+        }
+    }
+
+    private fun statusFor(st: AgentEngine.EngineState): String = when (st.phase) {
+        AgentEngine.Phase.LISTENING ->
+            if (st.partial.isNotBlank()) "Hearing: ${st.partial.take(48)}"
+            else "Listening — just speak"
+
+        AgentEngine.Phase.THINKING -> "Thinking…"
+        AgentEngine.Phase.CONFIRMING -> "Waiting for your approval"
+        AgentEngine.Phase.ACTING -> "Working on the screen…"
+        AgentEngine.Phase.SPEAKING -> "Speaking…"
+        AgentEngine.Phase.IDLE -> getString(R.string.notification_text)
+    }
+
+    private fun buildNotification(statusText: String = getString(R.string.notification_text)): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
@@ -154,7 +195,7 @@ class AssistantService : android.app.Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_mic)
             .setContentTitle(getString(R.string.notification_title))
-            .setContentText(getString(R.string.notification_text))
+            .setContentText(statusText)
             .setColor(getColor(R.color.notification_color))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -165,6 +206,7 @@ class AssistantService : android.app.Service() {
     }
 
     override fun onDestroy() {
+        svcScope.cancel()
         AgentEngine.detachService()
         capturer?.stop()
         capturer = null

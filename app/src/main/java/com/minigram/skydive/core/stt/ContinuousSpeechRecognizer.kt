@@ -11,6 +11,12 @@ import android.util.Log
 
 enum class SttState { IDLE, LISTENING, SPEECH }
 
+/** Anything that can feed utterances into the engine (on-device loop or Groq Whisper). */
+interface SttInput {
+    fun start()
+    fun stop()
+}
+
 /**
  * The "always-on ear": a restarting [SpeechRecognizer] loop.
  *
@@ -26,7 +32,7 @@ class ContinuousSpeechRecognizer(
     private val context: Context,
     private val languageTag: () -> String,
     private val listener: Listener,
-) {
+) : SttInput {
 
     interface Listener {
         fun onSttState(state: SttState)
@@ -50,7 +56,7 @@ class ContinuousSpeechRecognizer(
         false
     }
 
-    fun start() {
+    override fun start() {
         if (active) return
         if (!isAvailable()) {
             listener.onSttError(
@@ -63,7 +69,7 @@ class ContinuousSpeechRecognizer(
         mainHandler.post { startListening() }
     }
 
-    fun stop() {
+    override fun stop() {
         active = false
         generation++
         mainHandler.removeCallbacksAndMessages(null)
@@ -175,9 +181,12 @@ class ContinuousSpeechRecognizer(
 
                 SpeechRecognizer.ERROR_NETWORK,
                 SpeechRecognizer.ERROR_SERVER -> {
+                    // Rate-limit the toast: the loop retries every 1.5s regardless.
                     val now = System.currentTimeMillis()
-                    if (now - lastErrorAt > 10_000) lastErrorAt = now
-                    listener.onSttError("Speech service network error — retrying…", fatal = false)
+                    if (now - lastErrorAt > 10_000) {
+                        lastErrorAt = now
+                        listener.onSttError("Speech service network error — retrying…", fatal = false)
+                    }
                     scheduleRestart(gen, 1500)
                 }
 

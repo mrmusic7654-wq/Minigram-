@@ -2,6 +2,7 @@ package com.minigram.skydive.core.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Path
@@ -31,6 +32,17 @@ class AccessibilityAgent : AccessibilityService() {
         @Volatile
         var instance: AccessibilityAgent? = null
             private set
+
+        /** True when our accessibility service is enabled in system settings. */
+        fun isEnabled(context: Context): Boolean {
+            val expected = android.content.ComponentName(context, AccessibilityAgent::class.java)
+                .flattenToString()
+            val enabled = android.provider.Settings.Secure.getString(
+                context.contentResolver,
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+        }
 
         private const val MAX_NODES = 180
         private const val MAX_DEPTH = 14
