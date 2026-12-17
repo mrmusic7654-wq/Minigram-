@@ -48,13 +48,13 @@ fun OrbVisualizer(
     val spin by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1600, LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
         label = "spin",
     )
     val wave by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(700, LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing)),
         label = "wave",
     )
     val pulse by animateFloatAsState(

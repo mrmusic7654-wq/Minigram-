@@ -426,9 +426,9 @@ class AccessibilityAgent : AccessibilityService() {
 
     private fun dispatchPath(path: Path, durationMs: Long): Boolean {
         // GestureDescription takes an android.graphics.Path via StrokeDescription directly.
+        // Stroke duration drives the gesture — GestureDescription.Builder has no setDuration.
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs))
-            .setDuration(durationMs)
             .build()
         // Never block the main thread waiting for a main-thread gesture callback.
         if (Looper.myLooper() == Looper.getMainLooper()) {
