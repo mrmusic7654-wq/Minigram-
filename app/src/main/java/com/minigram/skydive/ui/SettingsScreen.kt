@@ -327,7 +327,7 @@ private fun VoiceCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
                 OutlinedTextField(
                     value = settings.groqApiKey,
                     onValueChange = { v -> onUpdate { it.copy(groqApiKey = v.trim()) } },
-                    label = { Text("Groq API key (for voices)") },
+                    label = { Text("Groq API key (voices / Whisper STT)") },
                     singleLine = true,
                     visualTransformation = if (showGroqKey) VisualTransformation.None
                     else PasswordVisualTransformation(),
