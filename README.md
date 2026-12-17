@@ -1,5 +1,7 @@
 # SkyDive — Skydive, for your phone
 
+[![Android CI](https://github.com/mrmusic7654-wq/Minigram-/actions/workflows/android-ci.yml/badge.svg)](https://github.com/mrmusic7654-wq/Minigram-/actions/workflows/android-ci.yml)
+
 A **native Jetpack Compose / Kotlin Android app** that is the phone equivalent of
 [OpenAI Skydive](https://openai.com/index/meet-skydive/): you **speak**, it **sees your
 screen**, it **taps, swipes and types** for you — fully hands-free, on a **non-rooted
@@ -104,7 +106,24 @@ Or open the project in Android Studio → let Gradle sync → Run ▶.
 | OpenAI-compatible / local | yours | Ollama `http://<lan-ip>:11434/v1` (cleartext LAN allowed), LM Studio, vLLM… |
 
 Keys are stored in **EncryptedSharedPreferences** (Android Keystore, AES-256-GCM) and are
-only ever sent to the base URL you configured. Clear them anytime with *Forget API key*.
+only ever sent to the base URL you configured. **Each provider keeps its own key slot** —
+switch between OpenAI / Gemini / Groq / … and the right key comes back automatically
+(a Groq key entered for cloud voices also works as the Groq chat key). Clear them anytime
+with *Forget API key*.
+
+## Themes, activity log & floating cursor
+
+- **Themes** tab — four neon skins applied instantly across every screen, button and the
+  orb: **Cyberpunk Neon** (magenta × acid cyan + CRT scanlines, default), **Deep Sea**
+  (calm teal), **Synthwave** (pink/ice/gold), **Terminal** (phosphor green). Also
+  switchable from *Settings → Appearance*.
+- **Log** tab — a monospace, terminal-style activity log of the session: everything
+  SkyDive heard (`[YOU]`), every reply (`[AI]`), every dispatched action (`[ACT]`),
+  approvals and warnings (`[!!]`), with timestamps. Newest at the bottom.
+- **Floating cursor** — *Settings → Permissions → Floating cursor* shows a draggable neon
+  cursor **on top of other apps** (overlay permission required). **Tap** it for a mini
+  menu (TALK / STOP / HIDE), **long-press** to stop immediately, **drag** to move it —
+  trigger SkyDive without switching back to its window.
 
 ## Troubleshooting
 

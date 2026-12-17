@@ -67,13 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.minigram.skydive.core.agent.AgentEngine
 import com.minigram.skydive.core.settings.ScreenContextMode
+import com.minigram.skydive.ui.theme.LocalExtra
 import com.minigram.skydive.ui.components.OrbVisualizer
-import com.minigram.skydive.ui.theme.Amber
-import com.minigram.skydive.ui.theme.Green
-import com.minigram.skydive.ui.theme.PanelHigh
-import com.minigram.skydive.ui.theme.Teal
-import com.minigram.skydive.ui.theme.TextPrimary
-import com.minigram.skydive.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 
 /**
@@ -97,6 +92,8 @@ fun AssistantScreen(
     onRequestScreen: () -> Unit,
     onOpenOverlay: () -> Unit,
     onClearNotice: () -> Unit,
+    nav: Nav,
+    onNav: (Nav) -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -125,6 +122,7 @@ fun AssistantScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = { com.minigram.skydive.ui.components.SkyDiveBottomBar(nav, onNav) },
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
@@ -144,7 +142,7 @@ fun AssistantScreen(
                         Icon(
                             Icons.Filled.StopCircle,
                             contentDescription = "Stop",
-                            tint = if (busy) MaterialTheme.colorScheme.error else TextSecondary,
+                            tint = if (busy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     IconButton(onClick = onOpenSettings) {
@@ -176,7 +174,7 @@ fun AssistantScreen(
 
             state.notice?.let { notice ->
                 Surface(
-                    color = Amber.copy(alpha = 0.14f),
+                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -184,7 +182,7 @@ fun AssistantScreen(
                 ) {
                     Text(
                         notice,
-                        color = Amber,
+                        color = MaterialTheme.colorScheme.tertiary,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
@@ -211,7 +209,7 @@ fun AssistantScreen(
             if (state.partial.isNotBlank()) {
                 Text(
                     text = state.partial,
-                    color = Teal,
+                    color = MaterialTheme.colorScheme.primary,
                     fontStyle = FontStyle.Italic,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
@@ -225,7 +223,7 @@ fun AssistantScreen(
             if (state.reasoning.isNotBlank()) {
                 Text(
                     text = state.reasoning,
-                    color = TextSecondary.copy(alpha = 0.95f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.95f),
                     fontStyle = FontStyle.Italic,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 4,
@@ -258,7 +256,7 @@ fun AssistantScreen(
                     Text(
                         phaseSubLabel(state),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -267,15 +265,15 @@ fun AssistantScreen(
                     onClick = onMicToggle,
                     modifier = Modifier.size(60.dp),
                     colors = if (state.listening) {
-                        IconButtonDefaults.filledIconButtonColors(containerColor = Teal)
+                        IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary)
                     } else {
-                        IconButtonDefaults.filledIconButtonColors(containerColor = PanelHigh)
+                        IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     },
                 ) {
                     Icon(
                         if (state.listening) Icons.Filled.Mic else Icons.Filled.MicOff,
                         contentDescription = if (state.listening) "Pause listening" else "Start listening",
-                        tint = if (state.listening) Color(0xFF04211E) else TextSecondary,
+                        tint = if (state.listening) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -294,7 +292,7 @@ fun AssistantScreen(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(24.dp),
                     maxLines = 4,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 )
                 Spacer(Modifier.width(8.dp))
                 FilledIconButton(
@@ -326,13 +324,13 @@ private fun EmptyHint(modifier: Modifier = Modifier) {
             Text(
                 "Talk to your phone.",
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 "Tap the mic once for hands-free, or just start speaking.\nTry: “Open Settings and turn on dark mode.”",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
@@ -350,14 +348,14 @@ private fun SetupBanner(
     onOpenSettings: () -> Unit,
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = Amber.copy(alpha = 0.10f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f)),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Setup", color = Amber, style = MaterialTheme.typography.titleSmall)
+            Text("Setup", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.titleSmall)
             if (!permissions.key) {
                 BannerRow("Add your API key (BYOK)", "Open", onOpenSettings)
             }
@@ -383,7 +381,7 @@ private fun BannerRow(label: String, action: String, onClick: () -> Unit) {
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
-            color = TextPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         OutlinedButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
@@ -404,7 +402,7 @@ private fun MessageBubble(msg: AgentEngine.ChatMessage) {
             modifier = Modifier.fillMaxWidth(0.94f),
         ) {
             Surface(
-                color = if (isUser) PanelHigh else MaterialTheme.colorScheme.primaryContainer,
+                color = if (isUser) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer,
                 shape = RoundedCornerShape(
                     topStart = 18.dp,
                     topEnd = 18.dp,
@@ -414,7 +412,7 @@ private fun MessageBubble(msg: AgentEngine.ChatMessage) {
             ) {
                 Text(
                     text = msg.text + if (msg.streaming) " ▍" else "",
-                    color = if (isUser) TextPrimary else Color(0xFFD7F5F1),
+                    color = if (isUser) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 )
@@ -436,7 +434,7 @@ private fun MessageBubble(msg: AgentEngine.ChatMessage) {
 @Composable
 private fun StepChip(step: AgentEngine.Step) {
     Surface(
-        color = if (step.ok) Green.copy(alpha = 0.14f) else MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+        color = if (step.ok) LocalExtra.current.green.copy(alpha = 0.14f) else MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
         shape = RoundedCornerShape(8.dp),
     ) {
         Row(
@@ -446,14 +444,14 @@ private fun StepChip(step: AgentEngine.Step) {
             Icon(
                 if (step.ok) Icons.Filled.CheckCircle else Icons.Filled.Close,
                 contentDescription = null,
-                tint = if (step.ok) Green else MaterialTheme.colorScheme.error,
+                tint = if (step.ok) LocalExtra.current.green else MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(12.dp),
             )
             Spacer(Modifier.width(4.dp))
             Text(
                 step.label,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (step.ok) Green else MaterialTheme.colorScheme.error,
+                color = if (step.ok) LocalExtra.current.green else MaterialTheme.colorScheme.error,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -469,18 +467,18 @@ private fun ApprovalDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDeny,
-        containerColor = PanelHigh,
-        title = { Text("SkyDive wants to act", color = TextPrimary) },
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        title = { Text("SkyDive wants to act", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column {
-                Text(pending.reason, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Text(pending.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.heightIn(max = 220.dp)) {
                     items(pending.actions) { action ->
                         Text(
                             "•  ${action.label()}",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(vertical = 2.dp),
                         )
                     }
@@ -489,20 +487,20 @@ private fun ApprovalDialog(
                 Text(
                     "Denies automatically after 60 seconds.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
             FilledTonalButton(
                 onClick = onApprove,
-                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Teal),
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
-                Text("Approve", color = Color(0xFF04211E))
+                Text("Approve", color = MaterialTheme.colorScheme.onPrimary)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDeny) { Text("Deny", color = TextSecondary) }
+            TextButton(onClick = onDeny) { Text("Deny", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         },
     )
 }
@@ -529,10 +527,10 @@ private fun phaseSubLabel(state: AgentEngine.EngineState): String = when (state.
 
 @Composable
 internal fun phaseColor(phase: AgentEngine.Phase): Color = when (phase) {
-    AgentEngine.Phase.IDLE -> TextSecondary
-    AgentEngine.Phase.LISTENING -> Teal
-    AgentEngine.Phase.THINKING -> Amber
+    AgentEngine.Phase.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
+    AgentEngine.Phase.LISTENING -> MaterialTheme.colorScheme.primary
+    AgentEngine.Phase.THINKING -> MaterialTheme.colorScheme.tertiary
     AgentEngine.Phase.CONFIRMING -> MaterialTheme.colorScheme.error
-    AgentEngine.Phase.ACTING -> Amber
-    AgentEngine.Phase.SPEAKING -> com.minigram.skydive.ui.theme.Violet
+    AgentEngine.Phase.ACTING -> MaterialTheme.colorScheme.tertiary
+    AgentEngine.Phase.SPEAKING -> com.minigram.skydive.ui.theme.LocalExtra.current.violet
 }

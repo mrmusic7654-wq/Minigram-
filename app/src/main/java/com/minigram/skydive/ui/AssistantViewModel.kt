@@ -15,6 +15,8 @@ import com.minigram.skydive.core.llm.LlmClients
 import com.minigram.skydive.core.service.AccessibilityAgent
 import com.minigram.skydive.core.settings.AppSettings
 import com.minigram.skydive.core.settings.SettingsRepository
+import com.minigram.skydive.overlay.FloatingCursor
+import com.minigram.skydive.MainActivity
 import com.minigram.skydive.service.AssistantService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +24,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-enum class Nav { ASSISTANT, SETTINGS }
+enum class Nav(val label: String) {
+    ASSISTANT("Talk"),
+    LOG("Log"),
+    THEMES("Themes"),
+    SETTINGS("Settings"),
+}
 
 /** Snapshot of everything the setup banner / permissions card shows. */
 data class PermissionState(
@@ -69,6 +76,42 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
             notifications = notif,
             key = settings.value.keyConfigured,
         )
+        reconcileFloatingCursor()
+    }
+
+    // ---- Floating cursor (overlay outside the app) --------------------------------------------
+
+    private val cursorCallbacks = object : FloatingCursor.Callbacks {
+        override fun onTalk() {
+            if (permissions.value.mic) toggleListening() else openApp()
+        }
+
+        override fun onStop() {
+            AgentEngine.stopAll()
+        }
+
+        override fun onHide() {
+            updateSettings { it.copy(floatingCursor = false) }
+        }
+
+        override fun onOpenApp() {
+            openApp()
+        }
+    }
+
+    /** Show/hide the neon overlay cursor to match the setting and the permission state. */
+    private fun reconcileFloatingCursor() {
+        if (settings.value.floatingCursor && Settings.canDrawOverlays(context)) {
+            FloatingCursor.callbacks = cursorCallbacks
+            FloatingCursor.show(context)
+        } else {
+            FloatingCursor.hide()
+        }
+    }
+
+    fun openApp() {
+        val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
     }
 
     // ---- Session ------------------------------------------------------------------------------
@@ -110,6 +153,10 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openAssistant() {
         _nav.value = Nav.ASSISTANT
+    }
+
+    fun navigate(target: Nav) {
+        _nav.value = target
     }
 
     // ---- Settings -----------------------------------------------------------------------------

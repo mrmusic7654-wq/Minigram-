@@ -15,12 +15,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.minigram.skydive.ui.AssistantScreen
 import com.minigram.skydive.ui.AssistantViewModel
+import com.minigram.skydive.ui.LogScreen
+import com.minigram.skydive.ui.ThemesScreen
 import com.minigram.skydive.ui.Nav
 import com.minigram.skydive.ui.SettingsScreen
 import com.minigram.skydive.ui.theme.SkyDiveTheme
 
 /**
- * Single-activity host: two Compose screens (Assistant / Settings) and every runtime
+ * Single-activity host: four Compose screens (Talk / Log / Themes / Settings) and every runtime
  * permission flow Skydive needs on a phone — microphone, notifications, MediaProjection
  * screen consent, overlay, and a jump to the system Accessibility settings page.
  */
@@ -57,7 +59,7 @@ class MainActivity : ComponentActivity() {
         vm.refreshPermissions()
 
         setContent {
-            SkyDiveTheme {
+            SkyDiveTheme(theme = settings.appTheme) {
                 val state by vm.state.collectAsState()
                 val permissions by vm.permissions.collectAsState()
                 val nav by vm.nav.collectAsState()
@@ -94,6 +96,8 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         onClearNotice = vm::clearNotice,
+                        nav = nav,
+                        onNav = vm::navigate,
                     )
 
                     Nav.SETTINGS -> SettingsScreen(
@@ -124,6 +128,21 @@ class MainActivity : ComponentActivity() {
                         onOpenBattery = {
                             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                         },
+                        nav = nav,
+                        onNav = vm::navigate,
+                    )
+
+                    Nav.LOG -> LogScreen(
+                        log = state.log,
+                        nav = nav,
+                        onNav = vm::navigate,
+                    )
+
+                    Nav.THEMES -> ThemesScreen(
+                        current = settings.appTheme,
+                        onPick = { theme -> vm.updateSettings { it.copy(appTheme = theme) } },
+                        nav = nav,
+                        onNav = vm::navigate,
                     )
                 }
             }

@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -20,13 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.minigram.skydive.ui.theme.LocalExtra
 import com.minigram.skydive.core.agent.AgentEngine
-import com.minigram.skydive.ui.theme.Amber
-import com.minigram.skydive.ui.theme.Cyan
-import com.minigram.skydive.ui.theme.Danger
-import com.minigram.skydive.ui.theme.Teal
-import com.minigram.skydive.ui.theme.TextSecondary
-import com.minigram.skydive.ui.theme.Violet
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -68,13 +64,15 @@ fun OrbVisualizer(
     )
 
     val color: Color = when (phase) {
-        AgentEngine.Phase.IDLE -> TextSecondary
-        AgentEngine.Phase.LISTENING -> Teal
-        AgentEngine.Phase.THINKING -> Amber
-        AgentEngine.Phase.CONFIRMING -> Danger
-        AgentEngine.Phase.ACTING -> Amber
-        AgentEngine.Phase.SPEAKING -> Violet
+        AgentEngine.Phase.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
+        AgentEngine.Phase.LISTENING -> MaterialTheme.colorScheme.primary
+        AgentEngine.Phase.THINKING -> MaterialTheme.colorScheme.tertiary
+        AgentEngine.Phase.CONFIRMING -> MaterialTheme.colorScheme.error
+        AgentEngine.Phase.ACTING -> MaterialTheme.colorScheme.tertiary
+        AgentEngine.Phase.SPEAKING -> LocalExtra.current.violet
     }
+
+    val arcColor = MaterialTheme.colorScheme.secondary
 
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
@@ -118,7 +116,7 @@ fun OrbVisualizer(
         ) {
             val arcRadius = r * 1.18f
             drawArc(
-                color = Cyan,
+                color = arcColor,
                 startAngle = spin,
                 sweepAngle = 110f,
                 useCenter = false,

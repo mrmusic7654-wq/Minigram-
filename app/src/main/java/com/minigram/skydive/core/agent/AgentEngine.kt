@@ -68,6 +68,11 @@ object AgentEngine {
 
     data class PendingBatch(val actions: List<AgentAction>, val reason: String)
 
+    /** Entry kinds for the terminal-style activity log. */
+    enum class LogKind { USER, REPLY, ACTION, WARN, INFO }
+
+    data class LogEntry(val id: Long, val ts: Long, val kind: LogKind, val text: String)
+
     data class EngineState(
         val phase: Phase = Phase.IDLE,
         val listening: Boolean = false,
@@ -79,6 +84,8 @@ object AgentEngine {
         val screenActive: Boolean = false,
         /** Live "thinking" text streamed by reasoning models (Groq GPT-OSS, Claude, Gemini). */
         val reasoning: String = "",
+        /** Recent session activity for the Log screen (newest last, capped). */
+        val log: List<LogEntry> = emptyList(),
     )
 
     private const val TAG = "SkyDiveEngine"
@@ -106,6 +113,7 @@ object AgentEngine {
 
     private var initialized = false
     private var generation = 0
+    private var logSeq = 0L
     private var msgSeq = 0L
     private var lastPartial = ""
     private var earlyFired = false
@@ -144,6 +152,7 @@ object AgentEngine {
     fun startSession(context: Context) {
         ensureInitialized(context)
         selectVoice()
+        log(LogKind.INFO, "listening started")
         _state.update { it.copy(phase = Phase.LISTENING, listening = true, notice = it.notice) }
         stt?.start()
     }
@@ -229,10 +238,12 @@ object AgentEngine {
     }
 
     fun approvePending() {
+        log(LogKind.INFO, "approval granted")
         approval?.complete(true)
     }
 
     fun denyPending() {
+        log(LogKind.INFO, "approval denied")
         approval?.complete(false)
     }
 
@@ -367,6 +378,7 @@ object AgentEngine {
 
     private fun submitTurn(userText: String) {
         lastSubmitted = userText
+        log(LogKind.USER, userText)
         val gen = ++generation
         currentJob?.cancel()
         approval?.complete(false)
@@ -457,6 +469,10 @@ object AgentEngine {
             val parsed = ActionParser.parse(buffer.toString())
             val replyText = parsed.reply
             updateMessage(assistantId) { it.copy(text = replyText, streaming = false) }
+            log(LogKind.REPLY, replyText.ifBlank { "(no reply)" }.take(200))
+            if (parsed.actions.isNotEmpty()) {
+                log(LogKind.INFO, "plan: ${parsed.actions.size} action(s)")
+            }
 
             // ---- Act -----------------------------------------------------------------------
             if (parsed.actions.isNotEmpty() && gen == generation) {
@@ -493,6 +509,8 @@ object AgentEngine {
                             )
                         )
                         updateMessage(assistantId) { m -> m.copy(steps = steps.toList()) }
+                        val last = steps.last()
+                        log(if (last.ok) LogKind.ACTION else LogKind.WARN, (if (last.ok) "✓ " else "✗ ") + last.label)
                         delay(settings.actionSpeed.delayMs)
                     }
                     delay(450) // let the screen settle before the next capture
@@ -642,8 +660,18 @@ object AgentEngine {
         }
     }
 
+/** Append to the activity log (capped at 300 entries) for the Log screen. */
+    private fun log(kind: LogKind, text: String) {
+        _state.update { s ->
+            val list = s.log + LogEntry(++logSeq, System.currentTimeMillis(), kind, text)
+            s.copy(log = if (list.size > 300) list.takeLast(300) else list)
+        }
+    }
+
+    /** Error/status toast shown at the bottom of the screen (mirrored to the log). */
     private fun notice(text: String) {
         _state.update { it.copy(notice = text) }
+        log(LogKind.WARN, text)
     }
 
     private val SYS_PROMPT_BASE = """

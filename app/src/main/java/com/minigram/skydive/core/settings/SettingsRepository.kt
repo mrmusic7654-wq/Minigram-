@@ -50,6 +50,14 @@ enum class VoiceEngine(val label: String) {
 /** Groq Orpheus English voices (canopylabs/orpheus-v1-english). */
 val GROQ_TTS_VOICES = listOf("hannah", "troy", "austin", "daniel", "autumn", "diana")
 
+/** Visual theme of the whole app (screens, buttons, orb). */
+enum class AppTheme(val label: String) {
+    CYBERPUNK("Cyberpunk Neon"),
+    DEEP_SEA("Deep Sea"),
+    SYNTHWAVE("Synthwave"),
+    TERMINAL("Terminal"),
+}
+
 data class AppSettings(
     val provider: Provider = Provider.OPENAI,
     val apiKey: String = "",
@@ -69,6 +77,8 @@ data class AppSettings(
     val voiceEngine: VoiceEngine = VoiceEngine.ANDROID,
     val groqVoice: String = "hannah",
     val groqApiKey: String = "",
+    val appTheme: AppTheme = AppTheme.CYBERPUNK,
+    val floatingCursor: Boolean = false,
 ) {
     /** Local endpoints (Ollama etc.) legitimately run with no key. */
     val keyConfigured: Boolean get() = apiKey.isNotBlank() || provider == Provider.CUSTOM
@@ -109,12 +119,18 @@ class SettingsRepository private constructor(context: Context) {
 
     fun current(): AppSettings = _settings.value
 
+    private fun slot(provider: Provider): String = "key_" + provider.name.lowercase()
+
     private fun load(): AppSettings {
         val s = AppSettings()
         val provider = runCatching { Provider.valueOf(prefs.getString(KEY_PROVIDER, s.provider.name)!!) }.getOrDefault(s.provider)
+        // Per-provider key slots: switching providers restores that provider's own key.
+        // KEY_API_KEY is the legacy single-key field, migrated into the active slot.
+        val providerKey = prefs.getString(slot(provider), null)
+            ?: prefs.getString(KEY_API_KEY, "") ?: ""
         return AppSettings(
             provider = provider,
-            apiKey = prefs.getString(KEY_API_KEY, "") ?: "",
+            apiKey = providerKey,
             baseUrl = prefs.getString(KEY_BASE_URL, provider.defaultBaseUrl) ?: provider.defaultBaseUrl,
             model = prefs.getString(KEY_MODEL, provider.defaultModel) ?: provider.defaultModel,
             language = prefs.getString(KEY_LANGUAGE, s.language) ?: s.language,
@@ -131,13 +147,34 @@ class SettingsRepository private constructor(context: Context) {
             voiceEngine = runCatching { VoiceEngine.valueOf(prefs.getString(KEY_VOICE_ENGINE, s.voiceEngine.name)!!) }.getOrDefault(s.voiceEngine),
             groqVoice = prefs.getString(KEY_GROQ_VOICE, s.groqVoice) ?: s.groqVoice,
             groqApiKey = prefs.getString(KEY_GROQ_KEY, "") ?: "",
+            appTheme = runCatching { AppTheme.valueOf(prefs.getString(KEY_THEME, s.appTheme.name)!!) }.getOrDefault(s.appTheme),
+            floatingCursor = prefs.getBoolean(KEY_FLOAT_CURSOR, s.floatingCursor),
         )
     }
 
     fun update(transform: (AppSettings) -> AppSettings) {
-        val next = transform(_settings.value)
+        val current = _settings.value
+        var next = transform(current)
+        if (next.provider != current.provider) {
+            // Park the outgoing provider's key in its own slot…
+            if (current.apiKey.isNotBlank()) {
+                prefs.edit().putString(slot(current.provider), current.apiKey).apply()
+            }
+            // …and restore the incoming provider's key unless the caller set a new one.
+            if (next.apiKey == current.apiKey) {
+                val saved = prefs.getString(slot(next.provider), null)
+                next = when {
+                    !saved.isNullOrBlank() -> next.copy(apiKey = saved)
+                    // A Groq key entered for cloud voices doubles as the Groq chat key.
+                    next.provider == Provider.GROQ && current.groqApiKey.isNotBlank() ->
+                        next.copy(apiKey = current.groqApiKey)
+                    else -> next
+                }
+            }
+        }
         _settings.value = next
         prefs.edit()
+            .putString(slot(next.provider), next.apiKey)
             .putString(KEY_PROVIDER, next.provider.name)
             .putString(KEY_API_KEY, next.apiKey)
             .putString(KEY_BASE_URL, next.baseUrl)
@@ -156,6 +193,8 @@ class SettingsRepository private constructor(context: Context) {
             .putString(KEY_VOICE_ENGINE, next.voiceEngine.name)
             .putString(KEY_GROQ_VOICE, next.groqVoice)
             .putString(KEY_GROQ_KEY, next.groqApiKey)
+            .putString(KEY_THEME, next.appTheme.name)
+            .putBoolean(KEY_FLOAT_CURSOR, next.floatingCursor)
             .apply()
     }
 
@@ -181,6 +220,8 @@ class SettingsRepository private constructor(context: Context) {
         private const val KEY_VOICE_ENGINE = "voice_engine"
         private const val KEY_GROQ_VOICE = "groq_voice"
         private const val KEY_GROQ_KEY = "groq_key"
+        private const val KEY_THEME = "app_theme"
+        private const val KEY_FLOAT_CURSOR = "floating_cursor"
 
         @Volatile
         private var instance: SettingsRepository? = null

@@ -54,20 +54,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.clip
+import com.minigram.skydive.core.settings.AppTheme
 import com.minigram.skydive.core.settings.ActionSpeed
 import com.minigram.skydive.core.settings.AppSettings
 import com.minigram.skydive.core.settings.ApprovalMode
 import com.minigram.skydive.core.settings.GROQ_TTS_VOICES
 import com.minigram.skydive.core.settings.Provider
 import com.minigram.skydive.core.settings.ScreenContextMode
+import com.minigram.skydive.ui.theme.LocalExtra
 import com.minigram.skydive.core.settings.VoiceEngine
-import com.minigram.skydive.ui.theme.Amber
-import com.minigram.skydive.ui.theme.Danger
-import com.minigram.skydive.ui.theme.Green
-import com.minigram.skydive.ui.theme.PanelHigh
-import com.minigram.skydive.ui.theme.Teal
-import com.minigram.skydive.ui.theme.TextPrimary
-import com.minigram.skydive.ui.theme.TextSecondary
 
 private val LANGUAGE_OPTIONS = listOf(
     "" to "System default",
@@ -113,9 +114,12 @@ fun SettingsScreen(
     onRequestScreen: () -> Unit,
     onOpenOverlay: () -> Unit,
     onOpenBattery: () -> Unit,
+    nav: Nav,
+    onNav: (Nav) -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = { com.minigram.skydive.ui.components.SkyDiveBottomBar(nav, onNav) },
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Settings", fontWeight = FontWeight.SemiBold) },
@@ -140,6 +144,7 @@ fun SettingsScreen(
             item { ConnectionCard(settings, onUpdate, onTest) }
             item { VoiceCard(settings, onUpdate) }
             item { AgentCard(settings, onUpdate) }
+            item { AppearanceCard(settings, onUpdate) }
             item {
                 PermissionsCard(
                     permissions = permissions,
@@ -151,6 +156,7 @@ fun SettingsScreen(
                     onRequestScreen = onRequestScreen,
                     onOpenOverlay = onOpenOverlay,
                     onOpenBattery = onOpenBattery,
+                    onUpdate = onUpdate,
                 )
             }
             item { DataCard(onClearHistory, onClearKey) }
@@ -160,7 +166,7 @@ fun SettingsScreen(
                         "Requests go straight from this phone to the provider you chose. " +
                         "API keys are stored encrypted with the Android Keystore.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -173,12 +179,12 @@ fun SettingsScreen(
 @Composable
 private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = PanelHigh),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = Teal)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             content()
         }
     }
@@ -206,7 +212,7 @@ private fun ConnectionCard(
         OutlinedTextField(
             value = settings.apiKey,
             onValueChange = { v -> onUpdate { it.copy(apiKey = v.trim()) } },
-            label = { Text("API key") },
+            label = { Text("${settings.provider.label} API key") },
             singleLine = true,
             visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -220,10 +226,15 @@ private fun ConnectionCard(
             },
             supportingText = {
                 Text(
-                    if (settings.provider == Provider.CUSTOM)
-                        "Local servers (Ollama, LM Studio) may run with no key."
-                    else "Stored encrypted on-device. Never leaves except to the provider.",
-                    color = TextSecondary,
+                    when {
+                        settings.provider == Provider.CUSTOM ->
+                            "Local servers (Ollama, LM Studio) may run with no key."
+                        settings.provider == Provider.GEMINI ->
+                            "Google AI Studio key — each provider's key is remembered separately."
+                        else ->
+                            "Stored encrypted on-device. Each provider's key is remembered separately."
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
             modifier = Modifier.fillMaxWidth(),
@@ -252,7 +263,7 @@ private fun ConnectionCard(
                                 "qwen/qwen3.8-27b (only Groq model that reads screenshots)"
                         Provider.CUSTOM -> "whatever your server exposes"
                     },
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
             modifier = Modifier.fillMaxWidth(),
@@ -285,7 +296,7 @@ private fun ConnectionCard(
                 Text(
                     it,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (ok) Green else Danger,
+                    color = if (ok) LocalExtra.current.green else MaterialTheme.colorScheme.error,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -330,7 +341,7 @@ private fun VoiceCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
                     supportingText = {
                         Text(
                             "Used for cloud voices while chat runs on another provider.",
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -340,7 +351,7 @@ private fun VoiceCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
                 "Orpheus voices by Canopy Labs — accept the model terms once at " +
                     "console.groq.com. Arabic replies switch to the Arabic model automatically.",
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         DropdownSetting(
@@ -371,7 +382,7 @@ private fun VoiceCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
             Text(
                 "Speech rate — ${"%.1f".format(settings.speechRate)}×",
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Slider(
                 value = settings.speechRate,
@@ -436,6 +447,7 @@ private fun PermissionsCard(
     onRequestScreen: () -> Unit,
     onOpenOverlay: () -> Unit,
     onOpenBattery: () -> Unit,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val needsScreen = settings.screenContext == ScreenContextMode.SCREENSHOT ||
         settings.screenContext == ScreenContextMode.BOTH
@@ -462,6 +474,105 @@ private fun PermissionsCard(
             PermissionRow("Notifications", false, "Allow", onRequestNotifications)
         }
         PermissionRow("Battery exemption", true, "Open", onOpenBattery, alwaysShowAction = true)
+        FloatingCursorRow(settings, permissions.overlay, onUpdate, onOpenOverlay)
+    }
+}
+
+/** Toggle for the neon cursor that floats above other apps. */
+@Composable
+private fun FloatingCursorRow(
+    settings: AppSettings,
+    overlayGranted: Boolean,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    onOpenOverlay: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            if (settings.floatingCursor && overlayGranted) "✓ " else "○ ",
+            color = if (settings.floatingCursor && overlayGranted) LocalExtra.current.green
+            else MaterialTheme.colorScheme.tertiary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Floating cursor",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                if (settings.floatingCursor && overlayGranted) "Drag it anywhere · tap for menu · long-press stops"
+                else if (settings.floatingCursor) "Waiting for overlay permission…"
+                else "Neon cursor over other apps — Talk / Stop / Hide",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = settings.floatingCursor,
+            onCheckedChange = { enabled ->
+                if (enabled && !overlayGranted) onOpenOverlay()
+                onUpdate { it.copy(floatingCursor = enabled) }
+            },
+        )
+    }
+}
+
+/** Theme picker — four neon skins applied instantly across the app. */
+@Composable
+private fun AppearanceCard(
+    settings: AppSettings,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    SectionCard("Appearance") {
+        Text("Theme", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Neon skins for every screen, button and the orb — or open Themes below for previews.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            AppTheme.entries.forEach { theme ->
+                ThemeChip(
+                    theme = theme,
+                    selected = settings.appTheme == theme,
+                    onClick = { onUpdate { it.copy(appTheme = theme) } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeChip(theme: AppTheme, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                else MaterialTheme.colorScheme.surface
+            )
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outline,
+                shape = RoundedCornerShape(20.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(
+            theme.label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -479,13 +590,13 @@ private fun PermissionRow(
     ) {
         Text(
             if (granted) "✓ " else "○ ",
-            color = if (granted) Green else Amber,
+            color = if (granted) LocalExtra.current.green else MaterialTheme.colorScheme.tertiary,
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium,
-            color = TextPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         if (!granted || alwaysShowAction) {
@@ -496,7 +607,7 @@ private fun PermissionRow(
                 Text(action, style = MaterialTheme.typography.labelMedium)
             }
         } else {
-            Text("granted", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text("granted", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -509,13 +620,13 @@ private fun DataCard(onClearHistory: () -> Unit, onClearKey: () -> Unit) {
                 Text("Clear conversation")
             }
             OutlinedButton(onClick = onClearKey, modifier = Modifier.weight(1f)) {
-                Text("Forget API key", color = Danger)
+                Text("Forget API key", color = MaterialTheme.colorScheme.error)
             }
         }
         Text(
             "History lives in memory for the session only and is sent to your model provider as context.",
             style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -577,8 +688,8 @@ private fun SwitchRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
         Switch(checked = checked, onCheckedChange = onChange)
