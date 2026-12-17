@@ -24,11 +24,17 @@ data class LlmMessage(val role: String, val text: String, val imageB64: String? 
  * native tool-calling is required — tiny local models included.
  */
 interface LlmClient {
+    /**
+     * Streams the reply through [onDelta]. Providers that expose a thinking process
+     * (Groq GPT-OSS `reasoning_content`, Claude `thinking_delta`, Gemini thought parts)
+     * push it through [onReasoning] instead — the engine shows it live while thinking.
+     */
     suspend fun stream(
         settings: AppSettings,
         system: String,
         messages: List<LlmMessage>,
         onDelta: (String) -> Unit,
+        onReasoning: (String) -> Unit = {},
     )
 
     fun cancel()
@@ -80,6 +86,7 @@ class OpenAiCompatClient(private val http: OkHttpClient) : LlmClient {
         system: String,
         messages: List<LlmMessage>,
         onDelta: (String) -> Unit,
+        onReasoning: (String) -> Unit,
     ) = withContext(Dispatchers.IO) {
         val url = settings.baseUrl.trimEnd('/') + "/chat/completions"
         val payload = JSONObject().apply {
@@ -134,8 +141,14 @@ class OpenAiCompatClient(private val http: OkHttpClient) : LlmClient {
                     throw IOException(err?.optString("message") ?: "provider error")
                 }
                 val delta = obj.optJSONObject("choices")?.optJSONObject(0)?.optJSONObject("delta")
-                val text = delta?.optString("content").orEmpty()
-                if (text.isNotEmpty()) onDelta(text)
+                if (delta != null) {
+                    // Groq GPT-OSS / OpenAI-style reasoning streams.
+                    val reasoning = delta.optString("reasoning_content")
+                        .ifBlank { delta.optString("reasoning") }
+                    if (reasoning.isNotEmpty()) onReasoning(reasoning)
+                    val text = delta.optString("content")
+                    if (text.isNotEmpty()) onDelta(text)
+                }
             }
         }
         call = null
@@ -189,6 +202,7 @@ class AnthropicClient(private val http: OkHttpClient) : LlmClient {
         system: String,
         messages: List<LlmMessage>,
         onDelta: (String) -> Unit,
+        onReasoning: (String) -> Unit,
     ) = withContext(Dispatchers.IO) {
         val payload = JSONObject().apply {
             put("model", settings.model)
@@ -241,9 +255,15 @@ class AnthropicClient(private val http: OkHttpClient) : LlmClient {
                 when (obj.optString("type")) {
                     "content_block_delta" -> {
                         val delta = obj.optJSONObject("delta")
-                        if (delta?.optString("type") == "text_delta") {
-                            val text = delta.optString("text")
-                            if (text.isNotEmpty()) onDelta(text)
+                        when (delta?.optString("type")) {
+                            "text_delta" -> {
+                                val text = delta.optString("text")
+                                if (text.isNotEmpty()) onDelta(text)
+                            }
+                            "thinking_delta" -> {
+                                val thinking = delta.optString("thinking")
+                                if (thinking.isNotEmpty()) onReasoning(thinking)
+                            }
                         }
                     }
                     "error" -> throw IOException(
@@ -330,6 +350,7 @@ class GeminiClient(private val http: OkHttpClient) : LlmClient {
         system: String,
         messages: List<LlmMessage>,
         onDelta: (String) -> Unit,
+        onReasoning: (String) -> Unit,
     ) = withContext(Dispatchers.IO) {
         val payload = body(settings, system, messages).toString().toRequestBody(JSON_MEDIA)
         val req = Request.Builder().url(endpoint(settings, streaming = true)).post(payload).build()
@@ -359,8 +380,11 @@ class GeminiClient(private val http: OkHttpClient) : LlmClient {
                 val parts = obj.optJSONArray("candidates")?.optJSONObject(0)
                     ?.optJSONObject("content")?.optJSONArray("parts") ?: continue
                 for (i in 0 until parts.length()) {
-                    val t = parts.optJSONObject(i)?.optString("text").orEmpty()
-                    if (t.isNotEmpty()) onDelta(t)
+                    val part = parts.optJSONObject(i) ?: continue
+                    val t = part.optString("text")
+                    if (t.isEmpty()) continue
+                    // Gemini marks its thinking parts with "thought": true.
+                    if (part.optBoolean("thought", false)) onReasoning(t) else onDelta(t)
                 }
             }
         }

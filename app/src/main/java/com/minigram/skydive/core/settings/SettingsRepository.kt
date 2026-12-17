@@ -15,6 +15,7 @@ enum class Provider(val label: String, val defaultBaseUrl: String, val defaultMo
     OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
     ANTHROPIC("Anthropic", "https://api.anthropic.com", "claude-3-5-haiku-latest"),
     GEMINI("Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.0-flash"),
+    GROQ("Groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b"),
     CUSTOM("OpenAI-compatible / local", "http://10.0.2.2:11434/v1", "llama3.2");
 }
 
@@ -40,6 +41,15 @@ enum class ActionSpeed(val label: String, val delayMs: Long) {
     FAST("Fast", 120);
 }
 
+/** Who speaks the replies: the on-device engine or Groq's cloud TTS (Orpheus/PlayAI). */
+enum class VoiceEngine(val label: String) {
+    ANDROID("Android (on-device)"),
+    GROQ("Groq (cloud voices)");
+}
+
+/** Groq Orpheus English voices (canopylabs/orpheus-v1-english). */
+val GROQ_TTS_VOICES = listOf("hannah", "troy", "austin", "daniel", "autumn", "diana")
+
 data class AppSettings(
     val provider: Provider = Provider.OPENAI,
     val apiKey: String = "",
@@ -56,9 +66,19 @@ data class AppSettings(
     val speechRate: Float = 1.0f,
     val guidePointer: Boolean = true,
     val maxHistoryMessages: Int = 24,
+    val voiceEngine: VoiceEngine = VoiceEngine.ANDROID,
+    val groqVoice: String = "hannah",
+    val groqApiKey: String = "",
 ) {
     /** Local endpoints (Ollama etc.) legitimately run with no key. */
     val keyConfigured: Boolean get() = apiKey.isNotBlank() || provider == Provider.CUSTOM
+
+    /**
+     * Key used for Groq cloud voices: a dedicated Groq key when chat runs on another
+     * provider, otherwise the main key (provider == GROQ).
+     */
+    val effectiveGroqKey: String
+        get() = groqApiKey.ifBlank { if (provider == Provider.GROQ) apiKey else "" }
 }
 
 /**
@@ -108,6 +128,9 @@ class SettingsRepository private constructor(context: Context) {
             speechRate = prefs.getFloat(KEY_RATE, s.speechRate),
             guidePointer = prefs.getBoolean(KEY_POINTER, s.guidePointer),
             maxHistoryMessages = prefs.getInt(KEY_HISTORY, s.maxHistoryMessages),
+            voiceEngine = runCatching { VoiceEngine.valueOf(prefs.getString(KEY_VOICE_ENGINE, s.voiceEngine.name)!!) }.getOrDefault(s.voiceEngine),
+            groqVoice = prefs.getString(KEY_GROQ_VOICE, s.groqVoice) ?: s.groqVoice,
+            groqApiKey = prefs.getString(KEY_GROQ_KEY, "") ?: "",
         )
     }
 
@@ -130,6 +153,9 @@ class SettingsRepository private constructor(context: Context) {
             .putFloat(KEY_RATE, next.speechRate)
             .putBoolean(KEY_POINTER, next.guidePointer)
             .putInt(KEY_HISTORY, next.maxHistoryMessages)
+            .putString(KEY_VOICE_ENGINE, next.voiceEngine.name)
+            .putString(KEY_GROQ_VOICE, next.groqVoice)
+            .putString(KEY_GROQ_KEY, next.groqApiKey)
             .apply()
     }
 
@@ -152,6 +178,9 @@ class SettingsRepository private constructor(context: Context) {
         private const val KEY_RATE = "rate"
         private const val KEY_POINTER = "pointer"
         private const val KEY_HISTORY = "history"
+        private const val KEY_VOICE_ENGINE = "voice_engine"
+        private const val KEY_GROQ_VOICE = "groq_voice"
+        private const val KEY_GROQ_KEY = "groq_key"
 
         @Volatile
         private var instance: SettingsRepository? = null

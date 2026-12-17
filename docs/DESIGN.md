@@ -101,7 +101,7 @@ Sources consulted (Dec 2026):
 | Stop / Esc×2 / mouse takes over | Stop button (UI + notification), **barge-in** (speaking cancels TTS/actions/LLM) |
 | Action speed Deliberate/Balanced/Fast | Same three tiers → delay between actions (900/450/120 ms) |
 | Custom instructions | System-prompt appendix in Settings |
-| Spoken replies + on-screen text | TTS + transcript bubbles |
+| Spoken replies + on-screen text | TTS + transcript bubbles — on-device `TextToSpeech` **or Groq Orpheus cloud voices** (`/audio/speech` → WAV → `AudioTrack`, auto-fallback) |
 | Model speed tiers | BYOK: you pick the model (any provider) |
 | Pro subscription | Your own API key — no subscription, no Play Store |
 
@@ -147,7 +147,8 @@ Sources consulted (Dec 2026):
    utterance; stable partials may trigger **early start**. Barge-in interrupts any active phase.
 2. **See** — per settings: accessibility tree dump (numbered `[@ref]` lines, current app/activity)
    and/or a downscaled JPEG screenshot (≤720 px wide) via MediaProjection.
-3. **Think** — streaming BYOK chat completion. System prompt = agent persona + perception format +
+3. **Think** — streaming BYOK chat completion; reasoning streams (`reasoning_content`,
+   `thinking_delta`, Gemini thought parts) are surfaced live as the "thinking" text. System prompt = agent persona + perception format +
    action schema + safety rules + user custom instructions. History is trimmed to the last N
    messages (session-only, never persisted to disk).
 4. **Confirm** — if the batch is risky (per Approval mode), an on-screen dialog lists the steps;
@@ -233,9 +234,9 @@ Minigram-/
             ├── core/
             │   ├── settings/SettingsRepository.kt   # enums + encrypted prefs
             │   ├── llm/ActionSchema.kt              # actions + fence parser
-            │   ├── llm/LlmClients.kt                # interface + OpenAI/Anthropic/Gemini SSE
+            │   ├── llm/LlmClients.kt                # OpenAI-compat (Groq/OpenRouter/…) + Anthropic + Gemini SSE
             │   ├── stt/ContinuousSpeechRecognizer.kt
-            │   ├── tts/TtsManager.kt
+            │   ├── tts/  (VoiceOutput · TtsManager · GroqVoicePlayer)
             │   ├── screen/ScreenCapturer.kt
             │   └── agent/AgentEngine.kt             # state machine + turn pipeline
             ├── service/AssistantService.kt          # foreground service (mic + projection)

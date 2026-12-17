@@ -14,7 +14,7 @@ import java.util.Locale
  * with the built-in voices. Supports barge-in: [stop] flushes playback and fires the
  * pending completion callback so awaiting coroutines resume immediately.
  */
-class TtsManager(context: Context) {
+class TtsManager(context: Context) : VoiceOutput {
 
     private var tts: TextToSpeech? = null
     @Volatile private var ready = false
@@ -25,7 +25,7 @@ class TtsManager(context: Context) {
     private var utteranceSeq = 0
 
     private val _speaking = MutableStateFlow(false)
-    val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
+    override val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
@@ -62,7 +62,7 @@ class TtsManager(context: Context) {
         })
     }
 
-    fun configure(languageTag: String, speechRate: Float) {
+    override fun configure(languageTag: String, speechRate: Float) {
         this.languageTag = languageTag.ifBlank { Locale.getDefault().toLanguageTag() }
         this.rate = speechRate
         if (ready) {
@@ -84,7 +84,7 @@ class TtsManager(context: Context) {
     }
 
     /** Speaks [text]; [onDone] fires when playback finishes, is stopped, or fails. */
-    fun speak(text: String, onDone: () -> Unit) {
+    override fun speak(text: String, onDone: () -> Unit) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
             onDone()
@@ -118,7 +118,7 @@ class TtsManager(context: Context) {
     }
 
     /** Barge-in: flush the synthesizer and release whoever is awaiting completion. */
-    fun stop() {
+    override fun stop() {
         try {
             tts?.stop()
         } catch (t: Throwable) {
@@ -134,7 +134,7 @@ class TtsManager(context: Context) {
         cb()
     }
 
-    fun shutdown() {
+    override fun shutdown() {
         queued = null
         try {
             tts?.stop()

@@ -22,7 +22,7 @@ phone**, from **Android 9 (API 28)** up, with **BYOK** (your own model key), sid
 | Stop / Esc×2 / your input wins | Stop button (app + notification) + **barge-in** — talking interrupts speech, actions and requests |
 | Action speed Deliberate/Balanced/Fast | Same three tiers → 900 / 450 / 120 ms between actions |
 | Custom instructions | System-prompt appendix in Settings |
-| ChatGPT Pro subscription | **Your API key** — OpenAI, OpenRouter, Anthropic, Gemini, or any OpenAI-compatible server (Ollama, LM Studio, Groq…) |
+| ChatGPT Pro subscription | **Your API key** — OpenAI, OpenRouter, Anthropic, Gemini, **Groq** (reasoning + cloud voices), or any OpenAI-compatible server (Ollama, LM Studio…) |
 
 ## Requirements
 
@@ -68,6 +68,21 @@ Or open the project in Android Studio → let Gradle sync → Run ▶.
 - **Talk to interrupt** (barge-in) or hit **Stop** (top bar or notification) anytime.
 - Type instead of speaking with the bottom composer — same powers.
 
+### Groq extras (reasoning + cloud voices)
+
+- **Reasoning is visible.** With GPT-OSS (or Claude/Gemini thinking models) the model's
+  live reasoning stream appears as italic text under the transcript while the orb is in
+  *Thinking…* — the same "watch it work" feel as Skydive.
+- **Groq cloud voices (Orpheus).** Settings → Voice → *Voice engine* → **Groq (cloud
+  voices)** picks Canopy Labs Orpheus voices (`hannah`, `troy`, `austin`, `daniel`,
+  `autumn`, `diana`). Replies are synthesized at `api.groq.com/openai/v1/audio/speech`
+  and played locally; the speech-rate slider maps to Orpheus `speed`. Accept the model
+  terms once at console.groq.com. If chat runs on another provider, paste a Groq key in
+  the dedicated *Groq API key (for voices)* field. Any failure falls back to the
+  on-device Android voice automatically, and talking still interrupts (barge-in).
+- **Screenshot caveat on Groq:** `gpt-oss` models don't read images — switch the model
+  to `qwen/qwen3.8-27b` when *Screen context* is Screenshot / Screenshot + tree.
+
 ### Screen context modes
 
 | Mode | What the model gets | Needs |
@@ -85,7 +100,8 @@ Or open the project in Android Studio → let Gradle sync → Run ▶.
 | OpenRouter | `https://openrouter.ai/api/v1` | any model id |
 | Anthropic | `https://api.anthropic.com` | e.g. `claude-3-5-haiku-latest` |
 | Google Gemini | `https://generativelanguage.googleapis.com/v1beta` | e.g. `gemini-2.0-flash` |
-| OpenAI-compatible / local | yours | Ollama `http://<lan-ip>:11434/v1` (cleartext LAN allowed), LM Studio, Groq, vLLM… |
+| **Groq** | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` (reasoning) · `openai/gpt-oss-20b` (fastest) · `qwen/qwen3.8-27b` — the only Groq model that reads screenshots |
+| OpenAI-compatible / local | yours | Ollama `http://<lan-ip>:11434/v1` (cleartext LAN allowed), LM Studio, vLLM… |
 
 Keys are stored in **EncryptedSharedPreferences** (Android Keystore, AES-256-GCM) and are
 only ever sent to the base URL you configured. Clear them anytime with *Forget API key*.

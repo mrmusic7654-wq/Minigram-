@@ -222,6 +222,20 @@ fun AssistantScreen(
                 )
             }
 
+            if (state.reasoning.isNotBlank()) {
+                Text(
+                    text = state.reasoning,
+                    color = TextSecondary.copy(alpha = 0.95f),
+                    fontStyle = FontStyle.Italic,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                )
+            }
+
             // Orb row + mic
             Row(
                 verticalAlignment = Alignment.CenterVertically,

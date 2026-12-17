@@ -16,9 +16,12 @@ import com.minigram.skydive.core.settings.AppSettings
 import com.minigram.skydive.core.settings.ApprovalMode
 import com.minigram.skydive.core.settings.ScreenContextMode
 import com.minigram.skydive.core.settings.SettingsRepository
+import com.minigram.skydive.core.settings.VoiceEngine
 import com.minigram.skydive.core.stt.ContinuousSpeechRecognizer
 import com.minigram.skydive.core.stt.SttState
+import com.minigram.skydive.core.tts.GroqVoicePlayer
 import com.minigram.skydive.core.tts.TtsManager
+import com.minigram.skydive.core.tts.VoiceOutput
 import com.minigram.skydive.overlay.PointerOverlay
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -74,6 +77,8 @@ object AgentEngine {
         val pending: PendingBatch? = null,
         val notice: String? = null,
         val screenActive: Boolean = false,
+        /** Live "thinking" text streamed by reasoning models (Groq GPT-OSS, Claude, Gemini). */
+        val reasoning: String = "",
     )
 
     private const val TAG = "SkyDiveEngine"
@@ -87,7 +92,12 @@ object AgentEngine {
 
     private var settingsRepo: SettingsRepository? = null
     private var stt: ContinuousSpeechRecognizer? = null
-    private var tts: TtsManager? = null
+    private var androidVoice: TtsManager? = null
+    private var groqVoice: GroqVoicePlayer? = null
+
+    /** Active engine for this session: on-device TTS or Groq cloud voices. */
+    @Volatile
+    private var voice: VoiceOutput? = null
     private var capturer: ScreenCapturer? = null
     private var activeLlm: LlmClient? = null
     private var currentJob: Job? = null
@@ -113,7 +123,10 @@ object AgentEngine {
             val app = context.applicationContext
             appContext = app
             settingsRepo = SettingsRepository.get(app)
-            tts = TtsManager(app)
+            val android = TtsManager(app)
+            androidVoice = android
+            groqVoice = GroqVoicePlayer(app, { currentSettings() }, android)
+            voice = android
             stt = ContinuousSpeechRecognizer(
                 app,
                 {
@@ -130,10 +143,20 @@ object AgentEngine {
 
     fun startSession(context: Context) {
         ensureInitialized(context)
-        val s = currentSettings()
-        tts?.configure(s.language, s.speechRate)
+        selectVoice()
         _state.update { it.copy(phase = Phase.LISTENING, listening = true, notice = it.notice) }
         stt?.start()
+    }
+
+    /** Swap the active speaker when settings change (Android ↔ Groq cloud voices). */
+    private fun selectVoice() {
+        val s = currentSettings()
+        val selected: VoiceOutput = when (s.voiceEngine) {
+            VoiceEngine.GROQ -> groqVoice ?: androidVoice ?: return
+            VoiceEngine.ANDROID -> androidVoice ?: return
+        }
+        selected.configure(s.language, s.speechRate)
+        voice = selected
     }
 
     /** Service is going away (mic toggle off / process cleanup): park everything. */
@@ -155,8 +178,7 @@ object AgentEngine {
     }
 
     fun onSettingsChanged() {
-        val s = currentSettings()
-        tts?.configure(s.language, s.speechRate)
+        selectVoice()
     }
 
     fun attachCapturer(c: ScreenCapturer) {
@@ -194,7 +216,7 @@ object AgentEngine {
         approval = null
         activeLlm?.cancel()
         activeLlm = null
-        tts?.stop()
+        voice?.stop()
         PointerOverlay.hide()
         _state.update {
             it.copy(
@@ -283,7 +305,7 @@ object AgentEngine {
     private fun bargeInIfEcho(partial: String) {
         if (_state.value.phase != Phase.SPEAKING) return
         if (isEchoOfReply(partial)) return
-        tts?.stop()
+        voice?.stop()
     }
 
     private fun isEchoOfReply(text: String): Boolean {
@@ -354,6 +376,7 @@ object AgentEngine {
             s.copy(
                 pending = null,
                 partial = "",
+                reasoning = "",
                 messages = s.messages.map { if (it.streaming) it.copy(streaming = false) else it },
             )
         }
@@ -406,13 +429,26 @@ object AgentEngine {
             val assistantId = ++msgSeq
             addMessage(ChatMessage(assistantId, Role.ASSISTANT, "", streaming = true))
 
+            val reasoningBuf = StringBuilder()
             try {
-                client.stream(settings, system, llmMessages) { delta ->
-                    if (generation != gen) throw CancellationException("superseded")
-                    buffer.append(delta)
-                    val visible = ActionParser.cleanReply(buffer.toString())
-                    updateMessage(assistantId) { it.copy(text = visible) }
-                }
+                client.stream(
+                    settings = settings,
+                    system = system,
+                    messages = llmMessages,
+                    onDelta = { delta ->
+                        if (generation != gen) throw CancellationException("superseded")
+                        buffer.append(delta)
+                        val visible = ActionParser.cleanReply(buffer.toString())
+                        updateMessage(assistantId) { it.copy(text = visible) }
+                    },
+                    onReasoning = { chunk ->
+                        if (generation == gen) {
+                            reasoningBuf.append(chunk)
+                            val shown = reasoningBuf.toString().takeLast(600)
+                            _state.update { it.copy(reasoning = shown) }
+                        }
+                    },
+                )
             } finally {
                 activeLlm = null
             }
@@ -468,7 +504,7 @@ object AgentEngine {
             if (settings.speakReplies && replyText.isNotBlank()) {
                 currentReply = replyText
                 setPhase(gen, Phase.SPEAKING)
-                val t = tts
+                val t = voice
                 if (t != null) {
                     suspendCancellableCoroutine<Unit> { cont ->
                         t.speak(replyText) {
@@ -488,6 +524,7 @@ object AgentEngine {
         } finally {
             currentReply = ""
             if (gen == generation) {
+                _state.update { it.copy(reasoning = "") }
                 resetPhase()
             }
         }

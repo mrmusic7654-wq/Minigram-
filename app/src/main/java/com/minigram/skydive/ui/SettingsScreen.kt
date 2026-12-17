@@ -57,8 +57,10 @@ import androidx.compose.ui.unit.dp
 import com.minigram.skydive.core.settings.ActionSpeed
 import com.minigram.skydive.core.settings.AppSettings
 import com.minigram.skydive.core.settings.ApprovalMode
+import com.minigram.skydive.core.settings.GROQ_TTS_VOICES
 import com.minigram.skydive.core.settings.Provider
 import com.minigram.skydive.core.settings.ScreenContextMode
+import com.minigram.skydive.core.settings.VoiceEngine
 import com.minigram.skydive.ui.theme.Amber
 import com.minigram.skydive.ui.theme.Danger
 import com.minigram.skydive.ui.theme.Green
@@ -245,6 +247,9 @@ private fun ConnectionCard(
                         Provider.OPENROUTER -> "e.g. openai/gpt-4o-mini, google/gemini-2.0-flash-001"
                         Provider.ANTHROPIC -> "e.g. claude-3-5-haiku-latest"
                         Provider.GEMINI -> "e.g. gemini-2.0-flash"
+                        Provider.GROQ ->
+                            "openai/gpt-oss-120b (reasoning) · openai/gpt-oss-20b (fastest) · " +
+                                "qwen/qwen3.8-27b (only Groq model that reads screenshots)"
                         Provider.CUSTOM -> "whatever your server exposes"
                     },
                     color = TextSecondary,
@@ -290,7 +295,54 @@ private fun ConnectionCard(
 
 @Composable
 private fun VoiceCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSettings) -> Unit) {
+    var showGroqKey by remember { mutableStateOf(false) }
     SectionCard("Voice") {
+        DropdownSetting(
+            label = "Voice engine",
+            options = VoiceEngine.entries.map { it.label to it },
+            selected = settings.voiceEngine,
+            onSelect = { engine -> onUpdate { it.copy(voiceEngine = engine) } },
+        )
+        if (settings.voiceEngine == VoiceEngine.GROQ) {
+            DropdownSetting(
+                label = "Groq voice",
+                options = GROQ_TTS_VOICES.map { it to it },
+                selected = settings.groqVoice,
+                onSelect = { v -> onUpdate { it.copy(groqVoice = v) } },
+            )
+            if (settings.provider != Provider.GROQ) {
+                OutlinedTextField(
+                    value = settings.groqApiKey,
+                    onValueChange = { v -> onUpdate { it.copy(groqApiKey = v.trim()) } },
+                    label = { Text("Groq API key (for voices)") },
+                    singleLine = true,
+                    visualTransformation = if (showGroqKey) VisualTransformation.None
+                    else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showGroqKey = !showGroqKey }) {
+                            Icon(
+                                if (showGroqKey) Icons.Filled.VisibilityOff
+                                else Icons.Filled.Visibility,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    supportingText = {
+                        Text(
+                            "Used for cloud voices while chat runs on another provider.",
+                            color = TextSecondary,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Text(
+                "Orpheus voices by Canopy Labs — accept the model terms once at " +
+                    "console.groq.com. Arabic replies switch to the Arabic model automatically.",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+            )
+        }
         DropdownSetting(
             label = "Speech language",
             options = LANGUAGE_OPTIONS,
