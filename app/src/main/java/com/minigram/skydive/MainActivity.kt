@@ -59,11 +59,11 @@ class MainActivity : ComponentActivity() {
         vm.refreshPermissions()
 
         setContent {
+            val settings by vm.settings.collectAsState()
             SkyDiveTheme(theme = settings.appTheme) {
                 val state by vm.state.collectAsState()
                 val permissions by vm.permissions.collectAsState()
                 val nav by vm.nav.collectAsState()
-                val settings by vm.settings.collectAsState()
 
                 when (nav) {
                     Nav.ASSISTANT -> AssistantScreen(

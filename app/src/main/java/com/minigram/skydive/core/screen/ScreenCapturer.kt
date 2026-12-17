@@ -6,8 +6,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
-import android.image.ImageReader
+import android.media.Image
+import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
@@ -61,7 +63,7 @@ class ScreenCapturer(private val context: Context) {
                 size.x,
                 size.y,
                 density,
-                VirtualDisplay.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 reader.surface,
                 null,
                 mainHandler

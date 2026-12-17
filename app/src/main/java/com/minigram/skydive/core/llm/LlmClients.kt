@@ -140,7 +140,7 @@ class OpenAiCompatClient(private val http: OkHttpClient) : LlmClient {
                     val err = obj.optJSONObject("error")
                     throw IOException(err?.optString("message") ?: "provider error")
                 }
-                val delta = obj.optJSONObject("choices")?.optJSONObject(0)?.optJSONObject("delta")
+                val delta = obj.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")
                 if (delta != null) {
                     // Groq GPT-OSS / OpenAI-style reasoning streams.
                     val reasoning = delta.optString("reasoning_content")
