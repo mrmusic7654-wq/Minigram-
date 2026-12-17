@@ -1,8 +1,8 @@
 package com.minigram.skydive.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gesture.detectTapGestures
-import androidx.compose.foundation.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
