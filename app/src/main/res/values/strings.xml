@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SkyDive</string>
+
+    <string name="a11y_label">SkyDive Agent</string>
+    <string name="a11y_description">Lets SkyDive read what is on your screen and perform taps, swipes and typing for you when you ask it to. Nothing is sent anywhere except to the AI provider you configured.</string>
+
+    <string name="notification_channel_name">SkyDive session</string>
+    <string name="notification_channel_desc">Shown while SkyDive is listening or working</string>
+    <string name="notification_title">SkyDive is active</string>
+    <string name="notification_text">Tap to open · Stop ends the current task</string>
+    <string name="notification_stop">Stop</string>
+</resources>
