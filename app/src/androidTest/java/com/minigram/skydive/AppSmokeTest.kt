@@ -63,10 +63,32 @@ class AppSmokeTest {
                 compose.onAllNodesWithText(msg).fetchSemanticsNodes().isNotEmpty()
             }
         }
-        compose.onNodeWithContentDescription("Send").performClick()
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().none { node ->
-                node.config.toString().contains(msg)
+        val send = compose.onNodeWithContentDescription("Send")
+        send.performClick()
+        val sendClicked = runCatching {
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().none { node ->
+                    node.config.toString().contains(msg)
+                }
+            }
+        }.isSuccess
+        if (!sendClicked) {
+            // Recomposition/IME race: the first click can land while Send is still disabled.
+            send.performClick()
+            val retried = runCatching {
+                compose.waitUntil(5_000) {
+                    compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().none { node ->
+                        node.config.toString().contains(msg)
+                    }
+                }
+            }.isSuccess
+            if (!retried) {
+                val field = compose.onNode(hasSetTextAction()).fetchSemanticsNode().config.toString().take(300)
+                throw AssertionError(
+                    "send never emptied the composer (field=$field, " +
+                        "engine=${AgentEngine.state.value.messages.map { it.text.take(30) }}, " +
+                        "phase=${AgentEngine.state.value.phase})",
+                )
             }
         }
         // Engine checkpoint: the singleton must have the utterance before we blame the UI.
