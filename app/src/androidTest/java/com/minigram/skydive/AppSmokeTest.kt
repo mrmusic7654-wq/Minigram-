@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,11 +28,13 @@ class AppSmokeTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     /**
-     * Settings is a LazyColumn — rows below the fold are not composed (and near-fold rows
-     * are clipped), so deep assertions must scroll them into view first.
+     * Settings is a LazyColumn and the transcript scrolls too — a row can be composed but
+     * still clipped at the fold, which fails assertIsDisplayed. Two-step fix: scroll until
+     * the node exists, then scroll ITSELF fully into view.
      */
-    private fun scrollTo(text: String) {
+    private fun assertVisible(text: String) {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+        compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
     }
 
     /** The Talk screen is the app's front door: brand, input and mic control present. */
@@ -53,9 +56,8 @@ class AppSmokeTest {
         compose.onNodeWithText("Cyberpunk Neon").assertIsDisplayed()
 
         compose.onNodeWithText("Settings").performClick()
-        scrollTo("Hands-free listening")
-        compose.onNodeWithText("Hands-free listening").assertIsDisplayed()
-        scrollTo("Result box")
+        assertVisible("Hands-free listening")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Result box"))
         compose.onNodeWithText("Result box").assertExists()
 
         compose.onNodeWithText("Talk").performClick()
@@ -67,7 +69,7 @@ class AppSmokeTest {
     fun submitTextShowsUserMessage() {
         compose.onNode(hasSetTextAction()).performTextInput("hello skydive smoke")
         compose.onNodeWithContentDescription("Send").performClick()
-        compose.onNodeWithText("hello skydive smoke").assertIsDisplayed()
+        assertVisible("hello skydive smoke")
     }
 
     /** The same submission must land in the activity log. */
@@ -75,7 +77,7 @@ class AppSmokeTest {
     fun submissionAppearsInLog() {
         compose.onNode(hasSetTextAction()).performTextInput("ping-smoke-42")
         compose.onNodeWithContentDescription("Send").performClick()
-        compose.onNodeWithText("ping-smoke-42").assertIsDisplayed()
+        assertVisible("ping-smoke-42")
 
         compose.onNodeWithText("Log").performClick()
         compose.onNodeWithText("ping-smoke-42", substring = true).assertExists()
@@ -85,9 +87,7 @@ class AppSmokeTest {
     @Test
     fun freshInstallShowsSettingsRows() {
         compose.onNodeWithText("Settings").performClick()
-        scrollTo("Speak replies")
-        compose.onNodeWithText("Speak replies").assertIsDisplayed()
-        scrollTo("Start after reboot")
-        compose.onNodeWithText("Start after reboot").assertIsDisplayed()
+        assertVisible("Speak replies")
+        assertVisible("Start after reboot")
     }
 }
