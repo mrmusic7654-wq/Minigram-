@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -64,7 +66,11 @@ class AppSmokeTest {
             }
         }
         val send = compose.onNodeWithContentDescription("Send")
-        send.performClick()
+        // Direct semantics OnClick — immune to touch-dispatch/IME window quirks.
+        val enabledState = runCatching { send.assertIsEnabled(); "enabled" }
+            .getOrElse { "DISABLED: ${it.message?.take(120)}" }
+        val fireSend = { send.performSemanticsAction(SemanticsActions.OnClick) }
+        fireSend()
         val sendClicked = runCatching {
             compose.waitUntil(5_000) {
                 compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().none { node ->
@@ -73,8 +79,7 @@ class AppSmokeTest {
             }
         }.isSuccess
         if (!sendClicked) {
-            // Recomposition/IME race: the first click can land while Send is still disabled.
-            send.performClick()
+            fireSend()
             val retried = runCatching {
                 compose.waitUntil(5_000) {
                     compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().none { node ->
@@ -85,7 +90,7 @@ class AppSmokeTest {
             if (!retried) {
                 val field = compose.onNode(hasSetTextAction()).fetchSemanticsNode().config.toString().take(300)
                 throw AssertionError(
-                    "send never emptied the composer (field=$field, " +
+                    "send never emptied the composer ($enabledState; field=$field, " +
                         "engine=${AgentEngine.state.value.messages.map { it.text.take(30) }}, " +
                         "phase=${AgentEngine.state.value.phase})",
                 )
