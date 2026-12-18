@@ -47,12 +47,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
-            set -o pipefail
-            ./gradlew connectedDebugAndroidTest --stacktrace 2>&1 | tee emu.log || {
-              echo "### Emulator run failed — logcat tail"
+            # NOTE: android-emulator-runner runs this via /usr/bin/sh (dash) — POSIX only,
+            # no pipefail (dash rejects it with exit 2 before Gradle ever starts).
+            if ! ./gradlew connectedDebugAndroidTest --stacktrace > emu.log 2>&1; then
               adb logcat -d 2>/dev/null | tail -150 > logcat-tail.txt || true
+              echo "### connectedDebugAndroidTest failed — gradle tail:"
+              tail -100 emu.log
               exit 1
-            }
+            fi
+            tail -30 emu.log
 
       - name: Surface test failures as annotations
         if: failure()
