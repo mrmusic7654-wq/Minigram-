@@ -148,25 +148,34 @@ jobs:
                       n += 1
                       if n >= 40:
                           raise SystemExit
-          # Gradle's connected-test output names failing tests directly — use it as a
-          # second source when the XMLs are missing or oddly shaped.
-          if os.path.exists('emu.log'):
-              data = open('emu.log', errors='ignore').read()
-              for m in re.finditer(r'^(\S+Test\S*) > (\S+) .*FAILED', data, re.M):
-                  print(f'::error title=Failing test::{m.group(1)} > {m.group(2)}')
-                  n += 1
-              for m in re.finditer(r'java\.lang\.AssertionError[^\n]*', data):
-                  print(f'::error title=Assertion::{m.group(0)[:300]}')
+          # Gradle's connected-test output names failing tests directly; the assertion
+          # detail usually lands in logcat — scan both so the annotation carries the why.
+          blobs = []
+          for f in ('emu.log', 'logcat-tail.txt'):
+              if os.path.exists(f):
+                  blobs.append(open(f, errors='ignore').read())
+          data = '\n'.join(blobs)
+          for m in re.finditer(r'^(\S+Test\S*) > (\S+) .*FAILED', data, re.M):
+              print(f'::error title=Failing test::{m.group(1)} > {m.group(2)}')
+              n += 1
+          for pat in (r'java\.lang\.AssertionError[^\n]*',
+                      r'AssertionFailedError[^\n]*',
+                      r'engine never received[^\n]*',
+                      r'engine has [^\n]*',
+                      r'Condition .* not satisfied[^\n]*',
+                      r'Failed: performScrollToNode[^\n]*'):
+              for m in re.finditer(pat, data):
+                  print(f'::error title=Assertion::{m.group(0)[:400]}')
                   n += 1
                   if n >= 40:
                       raise SystemExit
-              if n == 0:
-                  for line in data.splitlines():
-                      if re.match(r'^e: |error: |FAILURE:|What went wrong', line):
-                          print(f'::error title=Emulator build::{line[:300]}')
-                          n += 1
-                          if n >= 40:
-                              break
+          if n == 0 and data:
+              for line in data.splitlines():
+                  if re.match(r'^e: |error: |FAILURE:|What went wrong', line):
+                      print(f'::error title=Emulator build::{line[:300]}')
+                      n += 1
+                      if n >= 40:
+                          break
           PY
           {
             echo "### Emulator failure tail"
