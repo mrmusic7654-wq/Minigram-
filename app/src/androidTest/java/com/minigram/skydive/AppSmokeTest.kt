@@ -133,7 +133,20 @@ class AppSmokeTest {
                     "(phase=${AgentEngine.state.value.phase}, root=$root)",
             )
         }
-        compose.onAllNodesWithText(text).onFirst().performScrollTo().assertIsDisplayed()
+        // Visibility via bounds: performScrollTo on LazyList items races the transcript's
+        // auto-scroll animation (ScrollTo action intermittently unavailable) — poll the
+        // node's rect against the root until the animation settles instead.
+        val deadline = System.currentTimeMillis() + 3_000
+        var last = ""
+        while (System.currentTimeMillis() < deadline) {
+            val node = compose.onAllNodesWithText(text).onFirst().fetchSemanticsNode()
+            val msgBounds = node.boundsInRoot
+            val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            last = "msg=$msgBounds root=$rootBounds"
+            if (rootBounds.contains(msgBounds)) return
+            Thread.sleep(150)
+        }
+        throw AssertionError("'$text' composed but never fully on screen ($last)")
     }
 
     /** The Talk screen is the app's front door: brand, input and mic control present. */
