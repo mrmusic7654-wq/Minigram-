@@ -254,11 +254,12 @@ class AccessibilityAgent : AccessibilityService() {
         val windows = externalWindows()
         if (windows.isEmpty()) return
         val map = HashMap<Int, Rect>()
+        val seen = HashSet<String>()
         var ref = 0
         val sb = StringBuilder()
         windows.forEach { w ->
             val root = w.root ?: return@forEach
-            ref = walk(root, 0, sb, map, ref)
+            ref = walk(root, 0, sb, map, seen, ref)
         }
         refMap = map
     }

@@ -112,7 +112,7 @@ object TaskBox {
             )
             addView(
                 handle,
-                FrameLayout.LayoutParams(dp(dm.density, 20), dp(dm.density, 20)).apply {
+                FrameLayout.LayoutParams(dp(dm.density, 20f), dp(dm.density, 20f)).apply {
                     gravity = Gravity.BOTTOM or Gravity.END
                 },
             )
@@ -156,7 +156,7 @@ object TaskBox {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(density, 14f)
+                cornerRadius = dp(density, 14f).toFloat()
                 setColor(Color.parseColor("#F2150A22"))
                 setStroke(dp(density, 1.5f).toInt(), Color.parseColor("#00F0FF"))
             }
@@ -240,7 +240,7 @@ object TaskBox {
         val handle = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(density, 4f)
+                cornerRadius = dp(density, 4f).toFloat()
                 setColor(Color.parseColor("#6600F0FF"))
                 setStroke(dp(density, 1f).toInt(), Color.parseColor("#00F0FF"))
             }
@@ -271,7 +271,7 @@ object TaskBox {
                     typeface = android.graphics.Typeface.MONOSPACE
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(density, 10f)
+                        cornerRadius = dp(density, 10f).toFloat()
                         setColor(Color.parseColor("#CC0A0410"))
                         setStroke(dp(density, 1f).toInt(), Color.parseColor("#B26BFF"))
                     }
