@@ -55,6 +55,22 @@ jobs:
           else
             echo "::error title=SdkInstall::emulator/system-image install failed: $(tail -3 /tmp/sdkinst.log | tr '\n' ' ' | cut -c1-300)"
           fi
+          # The runner image ships the SDK but does NOT put its tools on PATH — and
+          # android-emulator-runner invokes sdkmanager/avdmanager/adb/emulator by bare
+          # name, dying with exit 2 before the test script ever runs. Symlink them.
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          for tool in cmdline-tools/latest/bin/sdkmanager cmdline-tools/latest/bin/avdmanager platform-tools/adb emulator/emulator; do
+            src="$SDK/$tool"
+            dst="/usr/local/bin/$(basename "$tool")"
+            if [ -x "$src" ]; then
+              sudo ln -sf "$src" "$dst" && diag "linked $(basename "$tool")"
+            else
+              echo "::warning title=RunnerEnv::missing $src"
+            fi
+          done
+          command -v sdkmanager >/dev/null && command -v adb >/dev/null && command -v emulator >/dev/null && \
+            echo "::notice title=RunnerEnv::toolchain complete (sdkmanager+adb+emulator on PATH)" || \
+            echo "::error title=RunnerEnv::toolchain incomplete after symlinking" 
 
       - name: Enable KVM
         run: |
