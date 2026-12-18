@@ -107,10 +107,33 @@ object ActionParser {
         return t.replace(Regex("\\s+"), " ").trim()
     }
 
-    /** Reply text without the actions fence (what gets shown and spoken). */
+    /** Reply text without the actions fence or suggestions line (what gets shown and spoken). */
     fun cleanReply(raw: String): String {
-        val idx = FENCE.find(raw)?.range?.first ?: return raw.trim()
-        return raw.substring(0, idx).trim()
+        val idx = FENCE.find(raw)?.range?.first ?: return stripSuggestions(raw).trim()
+        return stripSuggestions(raw.substring(0, idx)).trim()
+    }
+
+    private fun stripSuggestions(raw: String): String =
+        SUGGESTIONS_LINE.replace(raw, "")
+
+    private val SUGGESTIONS_LINE = Regex("(?m)^\\s*SUGGESTIONS:\\s*(\\[.*\\])\\s*$")
+
+    /**
+     * Optional follow-up chips the model offers after a task:
+     * `SUGGESTIONS: ["Open settings", "Turn on Wi-Fi"]` — parsed into tappable
+     * suggestions for the floating result box. Never spoken, never sent back as chat.
+     */
+    fun extractSuggestions(raw: String): List<String> {
+        val line = SUGGESTIONS_LINE.find(raw) ?: return emptyList()
+        val json = line.groupValues[1].ifBlank { return emptyList() }
+        return try {
+            val arr = JSONArray(json)
+            (0 until arr.length())
+                .mapNotNull { i -> arr.optString(i).trim().takeIf { t -> t.isNotBlank() } }
+                .take(4)
+        } catch (t: Throwable) {
+            emptyList()
+        }
     }
 
     private fun parseArray(json: String): List<AgentAction> = try {

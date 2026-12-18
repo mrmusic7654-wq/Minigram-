@@ -16,6 +16,7 @@ import com.minigram.skydive.core.service.AccessibilityAgent
 import com.minigram.skydive.core.settings.AppSettings
 import com.minigram.skydive.core.settings.SettingsRepository
 import com.minigram.skydive.overlay.FloatingCursor
+import com.minigram.skydive.overlay.TaskBox
 import com.minigram.skydive.MainActivity
 import com.minigram.skydive.service.AssistantService
 import kotlinx.coroutines.Job
@@ -23,6 +24,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+private val ACTIVE_PHASES = setOf(
+    AgentEngine.Phase.THINKING,
+    AgentEngine.Phase.CONFIRMING,
+    AgentEngine.Phase.ACTING,
+    AgentEngine.Phase.SPEAKING,
+)
 
 enum class Nav(val label: String) {
     ASSISTANT("Talk"),
@@ -47,8 +55,29 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     private val context: Context get() = getApplication<Application>()
 
-    init {
-        AgentEngine.ensureInitialized(context)
+    private val taskBoxCallbacks = object : TaskBox.Callbacks {
+        override fun onSuggestion(text: String) {
+            AgentEngine.submitText(text)
+        }
+    }
+
+
+
+    /** After every completed turn: refresh the result box with what we did + suggestions. */
+    private fun onTurnFinished(st: AgentEngine.EngineState) {
+        if (!settings.value.taskBox || !_permissions.value.overlay) return
+        val last = st.messages.lastOrNull {
+            it.role == AgentEngine.Role.ASSISTANT && !it.streaming
+        }
+        val did = last?.steps.orEmpty()
+            .joinToString("  ") { (if (it.ok) "✓ " else "✗ ") + it.label }
+        val said = last?.text?.trim().orEmpty().take(240)
+        val summary = listOf(said, if (did.isNotBlank()) "did: $did" else "")
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+        if (summary.isBlank() && st.suggestions.isEmpty()) return
+        TaskBox.update(TaskBox.Content(summary, st.suggestions))
+        TaskBox.show(context)
     }
 
     val state: StateFlow<AgentEngine.EngineState> = AgentEngine.state
@@ -59,6 +88,23 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _nav = MutableStateFlow(Nav.ASSISTANT)
     val nav: StateFlow<Nav> = _nav.asStateFlow()
+
+    init {
+        AgentEngine.ensureInitialized(context)
+        TaskBox.setCallbacks(taskBoxCallbacks)
+        viewModelScope.launch {
+            var lastPhase = AgentEngine.state.value.phase
+            AgentEngine.state.collect { st ->
+                val finished = lastPhase in ACTIVE_PHASES &&
+                    st.phase in setOf(AgentEngine.Phase.IDLE, AgentEngine.Phase.LISTENING)
+                lastPhase = st.phase
+                if (finished) onTurnFinished(st)
+                if ((!settings.value.taskBox || !_permissions.value.overlay) && TaskBox.isShowing) {
+                    TaskBox.hide()
+                }
+            }
+        }
+    }
 
     fun refreshPermissions() {
         val ctx = context
@@ -91,7 +137,12 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         override fun onHide() {
-            updateSettings { it.copy(floatingCursor = false) }
+            // Dismiss for now — the setting stays on and the next session start brings it back.
+            FloatingCursor.dismiss()
+        }
+
+        override fun onToggleBox() {
+            if (TaskBox.isShowing) TaskBox.hide() else TaskBox.show(context)
         }
 
         override fun onOpenApp() {
@@ -100,9 +151,10 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Show/hide the neon overlay cursor to match the setting and the permission state. */
-    private fun reconcileFloatingCursor() {
+    private fun reconcileFloatingCursor(force: Boolean = false) {
         if (settings.value.floatingCursor && Settings.canDrawOverlays(context)) {
             FloatingCursor.callbacks = cursorCallbacks
+            if (force) FloatingCursor.reveal()
             FloatingCursor.show(context)
         } else {
             FloatingCursor.hide()
@@ -125,6 +177,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         // explicit = the user tapped the mic — always open the ear, even with Hands-free off
         AgentEngine.startSession(context, explicit = true)
         refreshPermissions()
+        // Mic on = fresh session: undo any HIDE dismissal of the floating cursor.
+        reconcileFloatingCursor(force = true)
     }
 
     fun stopListening() {

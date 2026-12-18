@@ -32,10 +32,13 @@ object FloatingCursor {
         fun onStop()
         fun onHide()
         fun onOpenApp()
+        fun onToggleBox()
     }
 
     @Volatile var callbacks: Callbacks? = null
 
+    @Volatile
+    private var userHidden = false
     private var windowManager: WindowManager? = null
     private var cursorView: CursorArrowView? = null
     private var menuView: LinearLayout? = null
@@ -43,12 +46,26 @@ object FloatingCursor {
 
     val isShowing: Boolean get() = cursorView != null
 
+    /** User pressed HIDE — stays away until the next explicit session start ([reveal]). */
+    fun dismiss() {
+        userHidden = true
+        hide()
+    }
+
+    /** Clear a user dismissal (mic toggled on / app reopened). */
+    fun reveal() {
+        userHidden = false
+    }
+
     fun show(context: Context) {
+        if (userHidden) return
         if (cursorView != null) return
         if (!Settings.canDrawOverlays(context)) return
         val app = context.applicationContext
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val sizePx = dp(app, 46f).toInt()
+        val sizePx = dp(app, 54f).toInt()
+        val screenW = app.resources.displayMetrics.widthPixels
+        val screenH = app.resources.displayMetrics.heightPixels
 
         val params = WindowManager.LayoutParams(
             sizePx, sizePx,
@@ -65,8 +82,9 @@ object FloatingCursor {
         val view = CursorArrowView(app)
         view.onTap = { toggleMenu(app) }
         view.onDrag = { rawX, rawY ->
-            params.x = (rawX - sizePx / 2f).toInt()
-            params.y = (rawY - sizePx / 2f).toInt()
+            // Keep the cursor on screen — dragging can no longer push it off the edge.
+            params.x = (rawX - sizePx / 2f).toInt().coerceIn(0, (screenW - sizePx).coerceAtLeast(0))
+            params.y = (rawY - sizePx / 2f).toInt().coerceIn(0, (screenH - sizePx).coerceAtLeast(0))
             try { wm.updateViewLayout(view, params) } catch (_: Exception) {}
             // Keep an open menu glued to the cursor.
             menuView?.let { menu ->
@@ -138,8 +156,12 @@ object FloatingCursor {
 
         menu.addView(item("TALK", "#FF2E9A") { callbacks?.onTalk() })
         menu.addView(item("STOP", "#FFE31A") { callbacks?.onStop() })
+        menu.addView(item("BOX", "#B26BFF") { callbacks?.onToggleBox() })
         menu.addView(item("HIDE", "#00F0FF") { callbacks?.onHide() })
 
+        val density = app.resources.displayMetrics.density
+        val screenW = app.resources.displayMetrics.widthPixels
+        val screenH = app.resources.displayMetrics.heightPixels
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -154,6 +176,13 @@ object FloatingCursor {
         try {
             wm.addView(menu, params)
             menuView = menu
+            // Clamp the menu fully on-screen (it can flip left/above the cursor).
+            menu.measure(0, 0)
+            val mw = menu.measuredWidth
+            val mh = menu.measuredHeight
+            params.x = params.x.coerceIn(0, (screenW - mw).coerceAtLeast(0))
+            params.y = params.y.coerceIn(0, (screenH - mh).coerceAtLeast(0))
+            wm.updateViewLayout(menu, params)
         } catch (_: Exception) {
         }
     }

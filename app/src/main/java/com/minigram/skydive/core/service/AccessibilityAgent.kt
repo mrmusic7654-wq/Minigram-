@@ -86,6 +86,7 @@ class AccessibilityAgent : AccessibilityService() {
         if (windows.isEmpty()) return null
         val sb = StringBuilder()
         val map = HashMap<Int, Rect>()
+        val seen = HashSet<String>()
         var ref = 0
         windows.forEachIndexed { index, window ->
             val root = window.root ?: return@forEachIndexed
@@ -93,7 +94,7 @@ class AccessibilityAgent : AccessibilityService() {
                 sb.append("APP: ${root.packageName ?: "?"} / ${root.className ?: "?"}\n")
             }
             sb.append("WINDOW ${index + 1}:\n")
-            ref = walk(root, 0, sb, map, ref)
+            ref = walk(root, 0, sb, map, seen, ref)
         }
         refMap = map
         return if (sb.isBlank()) null else sb.toString().trimEnd()
@@ -104,6 +105,7 @@ class AccessibilityAgent : AccessibilityService() {
         depth: Int,
         sb: StringBuilder,
         map: MutableMap<Int, Rect>,
+        seen: MutableSet<String>,
         startRef: Int,
     ): Int {
         var ref = startRef
@@ -113,17 +115,31 @@ class AccessibilityAgent : AccessibilityService() {
         } catch (t: Throwable) {
             true
         }
-        if (visible) {
-            val text = node.text?.toString()?.trim().orEmpty()
-            val desc = node.contentDescription?.toString()?.trim().orEmpty()
-            val label = text.ifBlank { desc }
-            val important = node.isClickable || node.isLongClickable || node.isEditable ||
-                node.isCheckable || node.isScrollable ||
-                (node.isFocusable && label.isNotBlank()) || label.isNotBlank()
-            if (important) {
-                val bounds = Rect()
-                node.getBoundsInScreen(bounds)
-                if (!bounds.isEmpty) {
+        // Invisible subtree: children are invisible too — skip the whole branch (big speed win).
+        if (!visible) return ref
+
+        val text = node.text?.toString()?.trim().orEmpty()
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        val hint = try {
+            node.hintText?.toString()?.trim().orEmpty()
+        } catch (t: Throwable) {
+            ""
+        }
+        val label = text.ifBlank { desc }.ifBlank { hint }
+        val interactive = node.isClickable || node.isLongClickable || node.isEditable ||
+            node.isCheckable || node.isScrollable
+        val important = interactive || (node.isFocusable && label.isNotBlank()) || label.isNotBlank()
+        if (important) {
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            if (!bounds.isEmpty) {
+                // Duplicate labels at identical bounds (parent + child wrappers) waste budget.
+                val key = "$label@${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}"
+                val fresh = seen.add(key)
+                // Past 80% of the budget only real controls earn a ref — decorative text
+                // at the bottom of a long page can never starve the buttons.
+                val budgetOk = ref < MAX_NODES * 4 / 5 || interactive
+                if (fresh && budgetOk) {
                     ref++
                     map[ref] = Rect(bounds)
                     val flags = buildString {
@@ -135,6 +151,8 @@ class AccessibilityAgent : AccessibilityService() {
                         if (node.isFocusable) append("focus ")
                         if (node.isPassword) append("pwd ")
                         if (node.isDismissable) append("dismiss ")
+                        if (node.isSelected) append("selected ")
+                        if (!node.isEnabled) append("disabled ")
                     }.trim()
                     val shortLabel = label.take(60).replace('\n', ' ').replace('"', '\'')
                     val type = node.className?.toString()?.substringAfterLast('.') ?: "Node"
@@ -149,7 +167,7 @@ class AccessibilityAgent : AccessibilityService() {
             } catch (t: Throwable) {
                 null
             } ?: continue
-            ref = walk(child, depth + 1, sb, map, ref)
+            ref = walk(child, depth + 1, sb, map, seen, ref)
         }
         return ref
     }

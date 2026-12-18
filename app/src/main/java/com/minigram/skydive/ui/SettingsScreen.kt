@@ -364,9 +364,10 @@ private fun VoiceCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
         )
         if (settings.sttEngine == SttEngine.GROQ) {
             Text(
-                "Groq Whisper (whisper-large-v3-turbo): higher accuracy and no Google " +
-                    "speech service needed — barge-in reacts at the end of your sentence. " +
-                    "Uses your Groq key.",
+                "Groq Whisper (whisper-large-v3-turbo): clearer transcripts, quiet-speech " +
+                    "sensitive, no Google speech service needed — the default whenever a " +
+                    "Groq key is present (falls back to on-device otherwise). Barge-in " +
+                    "reacts at the end of your sentence.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -443,6 +444,12 @@ private fun AgentCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
             description = "Resume listening when the phone restarts (permissions already granted)",
             checked = settings.bootStart,
             onChange = { v -> onUpdate { it.copy(bootStart = v) } },
+        )
+        SwitchRow(
+            label = "Result box",
+            description = "Floating box with what SkyDive did + tappable suggestions (needs overlay)",
+            checked = settings.taskBox,
+            onChange = { v -> onUpdate { it.copy(taskBox = v) } },
         )
         OutlinedTextField(
             value = instructions,

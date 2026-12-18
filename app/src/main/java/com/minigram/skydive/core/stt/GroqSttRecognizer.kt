@@ -139,9 +139,13 @@ class GroqSttRecognizer(
                 listener.onSttState(SttState.LISTENING)
                 val pcm = captureUtterance(record, sampleRate, mySession) ?: continue
                 if (!running.get() || mySession != session) break
-                val text = transcribe(pcm, sampleRate, mySession) ?: continue
-                if (text.isNotBlank() && running.get() && mySession == session) {
-                    listener.onFinal(text)
+                // Transcribe in the background — the mic stays hot for the next utterance,
+                // so there is no dead air while Whisper is thinking.
+                scope.launch {
+                    val text = transcribe(pcm, sampleRate, mySession) ?: return@launch
+                    if (text.isNotBlank() && running.get() && mySession == session) {
+                        listener.onFinal(text)
+                    }
                 }
             }
         } finally {
@@ -320,8 +324,8 @@ class GroqSttRecognizer(
         private const val FRAME_MS = 100
         private const val SAMPLE_MS = 100
         private const val BYTES_PER_MS = 32 // 16 kHz × 2 bytes / 1000 ms
-        private const val SPEECH_START = 0.025f // ~-32 dBFS normalized amplitude
-        private const val END_SILENCE_MS = 1_300
+        private const val SPEECH_START = 0.02f // ~-34 dBFS — catch quiet speech
+        private const val END_SILENCE_MS = 1_000 // end-of-speech latency
         private const val MAX_UTTERANCE_MS = 30_000
     }
 }

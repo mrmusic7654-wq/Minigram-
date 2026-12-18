@@ -85,4 +85,21 @@ class ActionParserTest {
         val s = "It's 3:45 pm — batteries at 82%, ok?"
         assertEquals(s, ActionParser.stripForSpeech(s))
     }
+
+    @Test
+    fun extractSuggestions_parsesChips() {
+        val raw = "Done — Wi-Fi is on.\n\nSUGGESTIONS: [\"Open settings\", \"Turn on Bluetooth\"]"
+        val chips = ActionParser.extractSuggestions(raw)
+        assertEquals(2, chips.size)
+        assertEquals("Open settings", chips[0])
+        assertEquals("Turn on Bluetooth", chips[1])
+        assertTrue(ActionParser.extractSuggestions("No chips here.").isEmpty())
+        assertTrue(ActionParser.extractSuggestions("SUGGESTIONS: not json").isEmpty())
+    }
+
+    @Test
+    fun cleanReply_neverLeaksSuggestionsLine() {
+        val raw = "All set.\n```actions\n[]\n```\nSUGGESTIONS: [\"Next step\"]"
+        assertEquals("All set.", ActionParser.cleanReply(raw))
+    }
 }

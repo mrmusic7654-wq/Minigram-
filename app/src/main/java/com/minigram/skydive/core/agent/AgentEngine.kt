@@ -91,6 +91,8 @@ object AgentEngine {
         val reasoning: String = "",
         /** Recent session activity for the Log screen (newest last, capped). */
         val log: List<LogEntry> = emptyList(),
+        /** Follow-up chips offered by the model for the floating result box. */
+        val suggestions: List<String> = emptyList(),
     )
 
     private const val TAG = "SkyDiveEngine"
@@ -127,6 +129,7 @@ object AgentEngine {
     private var lastSubmitted = ""
     private var lastFinalText = ""
     private var lastFinalAt = 0L
+    private var fallbackNoticed = false
     private var serviceActive = false
     @Volatile private var currentReply = ""
 
@@ -183,14 +186,20 @@ object AgentEngine {
     private fun selectStt(): Boolean {
         val app = appContext ?: return false
         val s = currentSettings()
-        val next: SttInput = when (s.sttEngine) {
-            SttEngine.ANDROID -> androidStt ?: return false
-            SttEngine.GROQ -> groqStt ?: GroqSttRecognizer(
+        val whisperReady = s.sttEngine == SttEngine.GROQ && s.effectiveGroqKey.isNotBlank()
+        val next: SttInput = when {
+            whisperReady -> groqStt ?: GroqSttRecognizer(
                 app,
                 { currentSettings().language.ifBlank { Locale.getDefault().toLanguageTag() } },
                 { currentSettings().effectiveGroqKey },
                 sttListener,
             ).also { groqStt = it }
+
+            else -> androidStt ?: return false
+        }
+        if (s.sttEngine == SttEngine.GROQ && !whisperReady && !fallbackNoticed) {
+            fallbackNoticed = true
+            log(LogKind.INFO, "Whisper STT needs a Groq key — using the on-device ear for now")
         }
         if (next === stt) return false
         stt?.stop()
@@ -330,6 +339,9 @@ object AgentEngine {
                 s.copy(
                     listening = listening,
                     amplitude = if (!listening) 0f else s.amplitude,
+                    // Speech in progress with nothing transcribed yet → show a live "…"
+                    // so the user sees the ear working (Groq Whisper has no partials).
+                    partial = if (state == SttState.SPEECH && s.partial.isBlank()) "…" else s.partial,
                     phase = if (pipelineIdle) {
                         if (listening) Phase.LISTENING else Phase.IDLE
                     } else s.phase,
@@ -446,6 +458,7 @@ object AgentEngine {
                 pending = null,
                 partial = "",
                 reasoning = "",
+                suggestions = emptyList(),
                 messages = s.messages.map { if (it.streaming) it.copy(streaming = false) else it },
             )
         }
@@ -523,9 +536,11 @@ object AgentEngine {
             }
             if (gen != generation) return
 
-            val parsed = ActionParser.parse(buffer.toString())
+            val raw = buffer.toString()
+            val parsed = ActionParser.parse(raw)
             val replyText = parsed.reply
             updateMessage(assistantId) { it.copy(text = replyText, streaming = false) }
+            _state.update { it.copy(suggestions = ActionParser.extractSuggestions(raw)) }
             log(LogKind.REPLY, replyText.ifBlank { "(no reply)" }.take(200))
             if (parsed.actions.isNotEmpty()) {
                 log(LogKind.INFO, "plan: ${parsed.actions.size} action(s)")
@@ -773,6 +788,10 @@ REPLY FORMAT
 ```actions
 [{"type":"tap","ref":12}]
 ```
+
+4. Optionally, after the fence (or instead of it), end with follow-up chips the user can tap in the result box —2-3 concrete next steps, never spoken:
+SUGGESTIONS: ["Open settings", "Turn on Wi-Fi"]
+Only when follow-ups genuinely make sense. Never put SUGGESTIONS text into the spoken reply.
 
 ACTIONS (they run top to bottom; one block per turn)
 - {"type":"tap","ref":12} tap element 12 from the SCREEN list (always preferred). Pixel-free fallback: {"type":"tap","x":0.5,"y":0.3}

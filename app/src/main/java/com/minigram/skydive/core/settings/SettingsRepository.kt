@@ -86,8 +86,9 @@ data class AppSettings(
     val groqApiKey: String = "",
     val appTheme: AppTheme = AppTheme.CYBERPUNK,
     val floatingCursor: Boolean = false,
-    val sttEngine: SttEngine = SttEngine.ANDROID,
+    val sttEngine: SttEngine = SttEngine.GROQ,
     val bootStart: Boolean = true,
+    val taskBox: Boolean = true,
 ) {
     /** Local endpoints (Ollama etc.) legitimately run with no key. */
     val keyConfigured: Boolean get() = apiKey.isNotBlank() || provider == Provider.CUSTOM
@@ -160,6 +161,7 @@ class SettingsRepository private constructor(context: Context) {
             floatingCursor = prefs.getBoolean(KEY_FLOAT_CURSOR, s.floatingCursor),
             sttEngine = runCatching { SttEngine.valueOf(prefs.getString(KEY_STT_ENGINE, s.sttEngine.name)!!) }.getOrDefault(s.sttEngine),
             bootStart = prefs.getBoolean(KEY_BOOT_START, s.bootStart),
+            taskBox = prefs.getBoolean(KEY_TASK_BOX, s.taskBox),
         )
     }
 
@@ -208,6 +210,7 @@ class SettingsRepository private constructor(context: Context) {
             .putBoolean(KEY_FLOAT_CURSOR, next.floatingCursor)
             .putString(KEY_STT_ENGINE, next.sttEngine.name)
             .putBoolean(KEY_BOOT_START, next.bootStart)
+            .putBoolean(KEY_TASK_BOX, next.taskBox)
             .apply()
     }
 
@@ -237,6 +240,7 @@ class SettingsRepository private constructor(context: Context) {
         private const val KEY_FLOAT_CURSOR = "floating_cursor"
         private const val KEY_STT_ENGINE = "stt_engine"
         private const val KEY_BOOT_START = "boot_start"
+        private const val KEY_TASK_BOX = "task_box"
 
         @Volatile
         private var instance: SettingsRepository? = null
