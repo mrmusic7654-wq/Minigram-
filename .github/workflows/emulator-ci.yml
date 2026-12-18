@@ -32,6 +32,30 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Runner diagnostics + preinstall system image
+        run: |
+          diag() { echo "::notice title=RunnerEnv::$1"; }
+          P=""
+          for c in sdkmanager avdmanager adb emulator; do
+            P="$P $c=$(command -v $c 2>/dev/null || echo no)"
+          done
+          diag "ANDROID_HOME=${ANDROID_HOME:-unset};$P"
+          diag "kvm=$([ -e /dev/kvm ] && echo present || echo MISSING) sdk=[$(ls "${ANDROID_HOME:-/nonexistent}" 2>/dev/null | head -12 | tr '\n' ',' )]"
+          SK="$(command -v sdkmanager 2>/dev/null || true)"
+          if [ -z "$SK" ] && [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ -z "$SK" ]; then
+            echo "::error title=RunnerEnv::sdkmanager not found on PATH or under ANDROID_HOME — cannot provision the emulator"
+            exit 0
+          fi
+          yes | "$SK" --licenses >/dev/null 2>&1 || true
+          if "$SK" --install "emulator" "system-images;android-30;google_apis;x86_64" </dev/null >/tmp/sdkinst.log 2>&1; then
+            diag "system image android-30 google_apis x86_64 ready"
+          else
+            echo "::error title=SdkInstall::emulator/system-image install failed: $(tail -3 /tmp/sdkinst.log | tr '\n' ' ' | cut -c1-300)"
+          fi
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -60,6 +84,11 @@ jobs:
       - name: Surface test failures as annotations
         if: failure()
         run: |
+          if [ -f emu.log ]; then
+            echo "::error title=Emulator::the test script DID run — gradle/connectedAndroidTest failed (details below)"
+          else
+            echo "::error title=Emulator::the test script NEVER ran — the action failed before executing it (AVD/boot stage)"
+          fi
           python3 - <<'PY' || true
           import glob, re, html, os
           n = 0
