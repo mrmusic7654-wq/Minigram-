@@ -77,12 +77,20 @@ jobs:
           diag() { echo "::notice title=Emulator::$1"; }
           err()  { echo "::error title=Emulator::$1"; }
 
-          # Fresh AVD every run (idempotent).
+          # Fresh AVD every run (idempotent). avdmanager and the emulator must agree on
+          # where AVDs live — pin ANDROID_AVD_HOME explicitly and verify the .ini exists.
           adb kill-server >/dev/null 2>&1 || true
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          rm -rf "$ANDROID_AVD_HOME/skydive.avd" "$ANDROID_AVD_HOME/skydive.ini"
           echo no | avdmanager create avd -n skydive -k "system-images;android-30;google_apis;x86_64" -f >/tmp/avd.log 2>&1 || {
-            err "avdmanager create failed: $(tail -3 /tmp/avd.log | tr '\n' ' ' | cut -c1-300)"; exit 1;
+            err "avdmanager create failed: $(tail -5 /tmp/avd.log | tr '\n' ' ' | cut -c1-300)"; exit 1;
           }
-          diag "AVD created"
+          if [ ! -f "$ANDROID_AVD_HOME/skydive.ini" ]; then
+            err "AVD ini missing at $ANDROID_AVD_HOME/skydive.ini — avd.log: $(tail -5 /tmp/avd.log | tr '\n' ' ' | cut -c1-300) | located: $(find "$HOME" -maxdepth 4 -name 'skydive*' 2>/dev/null | tr '\n' ' ') | ANDROID_AVD_HOME=$ANDROID_AVD_HOME HOME=$HOME"
+            exit 1
+          fi
+          diag "AVD created at $ANDROID_AVD_HOME/skydive.ini"
 
           emulator -avd skydive -no-window -gpu swiftshader_indirect -noaudio \
             -no-boot-anim -camera-back none -no-snapshot >/tmp/emulator.log 2>&1 &
