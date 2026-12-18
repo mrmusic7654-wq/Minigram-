@@ -153,9 +153,13 @@ with *Forget API key*.
 - **Long-press any message** to copy it; the Log screen has a clear button.
 - **CI runs JVM unit tests** (`ActionParser` contract) on every push and ships both a
   debug and a debug-signed release APK artifact.
-- **Emulator CI** boots a headless Android 11 emulator on every push and runs the
-  instrumented smoke suite (`AppSmokeTest`): all four tabs, text submission, transcript →
-  log flow, fresh-install settings — reports upload as artifacts on every run.
+- **Emulator CI** (manual orchestration — provision → cold boot → test → surface) boots
+  a headless Android 11 (API 30) x86_64 emulator on every push and runs the instrumented
+  smoke suite `AppSmokeTest` — 5 tests: Talk screen, all four bottom-nav tabs (scrolling
+  the Settings LazyColumn), text submission → engine receipt → transcript display,
+  submitted-message → activity-log flow, fresh-install settings rows. Failure annotations
+  are self-emitted from both `emu.log` and `logcat-tail.txt`; the run is green on
+  `arena/7d61080d-minigram`.
 
 ## Troubleshooting
 
