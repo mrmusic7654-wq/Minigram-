@@ -46,9 +46,21 @@ class AppSmokeTest {
      * (1) text committed to the field, (2) Send accepted the click (field empties).
      */
     private fun typeAndSend(msg: String) {
-        compose.onNode(hasSetTextAction()).performTextInput(msg)
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText(msg).fetchSemanticsNodes().isNotEmpty()
+        val field = compose.onNode(hasSetTextAction())
+        // Focus explicitly first — racing the IME's focus grab swallows injections.
+        field.performClick()
+        field.performTextInput(msg)
+        val landed = runCatching {
+            compose.waitUntil(3_000) {
+                compose.onAllNodesWithText(msg).fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
+        if (!landed) {
+            // IME race retry: inject once more into the now-focused field.
+            field.performTextInput(msg)
+            compose.waitUntil(3_000) {
+                compose.onAllNodesWithText(msg).fetchSemanticsNodes().isNotEmpty()
+            }
         }
         compose.onNodeWithContentDescription("Send").performClick()
         compose.waitUntil(5_000) {
@@ -70,21 +82,29 @@ class AppSmokeTest {
         )
     }
 
-    /** assertVisible with a diagnostic dump when the scroll search comes up empty. */
-    private fun assertVisibleOrDump(text: String) {
-        try {
-            assertVisible(text)
-        } catch (t: Throwable) {
+    /**
+     * The message must be COMPOSED and VISIBLE. Found tree-wide (not scoped to a scroll
+     * container) so the transcript's auto-scroll animation can't race the search, then
+     * scrolled into view on the node itself.
+     */
+    private fun assertInTranscript(text: String) {
+        val composed = runCatching {
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
+        if (!composed) {
             val root = try {
                 compose.onRoot().fetchSemanticsNode().config.toString().take(700)
             } catch (e: Throwable) {
                 "root unavailable: $e"
             }
             throw AssertionError(
-                "engine has '$text' but UI scroll failed; phase=${AgentEngine.state.value.phase} root=$root",
-                t,
+                "'$text' never composed in the UI though the engine has it " +
+                    "(phase=${AgentEngine.state.value.phase}, root=$root)",
             )
         }
+        compose.onAllNodesWithText(text).onFirst().performScrollTo().assertIsDisplayed()
     }
 
     /** The Talk screen is the app's front door: brand, input and mic control present. */
@@ -118,14 +138,14 @@ class AppSmokeTest {
     @Test
     fun submitTextShowsUserMessage() {
         typeAndSend("hello skydive smoke")
-        assertVisibleOrDump("hello skydive smoke")
+        assertInTranscript("hello skydive smoke")
     }
 
     /** The same submission must land in the activity log. */
     @Test
     fun submissionAppearsInLog() {
         typeAndSend("ping-smoke-42")
-        assertVisibleOrDump("ping-smoke-42")
+        assertInTranscript("ping-smoke-42")
 
         compose.onNodeWithText("Log").performClick()
         compose.onNodeWithText("ping-smoke-42", substring = true).assertExists()
