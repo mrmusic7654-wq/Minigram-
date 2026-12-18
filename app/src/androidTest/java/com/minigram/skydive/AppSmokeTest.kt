@@ -7,6 +7,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodes
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -35,6 +37,23 @@ class AppSmokeTest {
     private fun assertVisible(text: String) {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
         compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+    }
+
+    /**
+     * Type into the composer and submit, with staged waits so a failure names the stage:
+     * (1) text committed to the field, (2) Send accepted the click (field empties).
+     */
+    private fun typeAndSend(msg: String) {
+        compose.onNode(hasSetTextAction()).performTextInput(msg)
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(msg).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().none { node ->
+                node.config.toString().contains(msg)
+            }
+        }
     }
 
     /** The Talk screen is the app's front door: brand, input and mic control present. */
@@ -67,16 +86,14 @@ class AppSmokeTest {
     /** Typed input becomes a user message in the transcript (the engine's front door). */
     @Test
     fun submitTextShowsUserMessage() {
-        compose.onNode(hasSetTextAction()).performTextInput("hello skydive smoke")
-        compose.onNodeWithContentDescription("Send").performClick()
+        typeAndSend("hello skydive smoke")
         assertVisible("hello skydive smoke")
     }
 
     /** The same submission must land in the activity log. */
     @Test
     fun submissionAppearsInLog() {
-        compose.onNode(hasSetTextAction()).performTextInput("ping-smoke-42")
-        compose.onNodeWithContentDescription("Send").performClick()
+        typeAndSend("ping-smoke-42")
         assertVisible("ping-smoke-42")
 
         compose.onNodeWithText("Log").performClick()
