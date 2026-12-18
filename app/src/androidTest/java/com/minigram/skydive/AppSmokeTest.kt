@@ -143,7 +143,10 @@ class AppSmokeTest {
             val msgBounds = node.boundsInRoot
             val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
             last = "msg=$msgBounds root=$rootBounds"
-            if (rootBounds.contains(msgBounds)) return
+            val fullyOnScreen =
+                msgBounds.left >= rootBounds.left && msgBounds.top >= rootBounds.top &&
+                    msgBounds.right <= rootBounds.right && msgBounds.bottom <= rootBounds.bottom
+            if (fullyOnScreen) return
             Thread.sleep(150)
         }
         throw AssertionError("'$text' composed but never fully on screen ($last)")
