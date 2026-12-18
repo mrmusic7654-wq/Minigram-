@@ -2,8 +2,12 @@ name: Emulator CI
 
 # Boots a headless Android emulator on every push and runs the instrumented smoke
 # suite (AppSmokeTest) — navigation, transcript, log, fresh-install settings — plus
-# whatever else gets added under app/src/androidTest. Same contract as a real phone
-# minus mic/network keys, so failures are real app bugs, not flake.
+# whatever else gets added under app/src/androidTest.
+#
+# Deliberately hand-rolled instead of android-emulator-runner: this runner image
+# hides the SDK tools off PATH and the action died with exit 2 before its script
+# stage, and its logs are unreachable from CI annotations. Here every step reports
+# through ::error/::notice so failures are diagnosable from the annotations alone.
 
 on:
   push:
@@ -32,79 +36,97 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Runner diagnostics + preinstall system image
-        run: |
-          diag() { echo "::notice title=RunnerEnv::$1"; }
-          P=""
-          for c in sdkmanager avdmanager adb emulator; do
-            P="$P $c=$(command -v $c 2>/dev/null || echo no)"
-          done
-          diag "ANDROID_HOME=${ANDROID_HOME:-unset};$P"
-          diag "kvm=$([ -e /dev/kvm ] && echo present || echo MISSING) sdk=[$(ls "${ANDROID_HOME:-/nonexistent}" 2>/dev/null | head -12 | tr '\n' ',' )]"
-          SK="$(command -v sdkmanager 2>/dev/null || true)"
-          if [ -z "$SK" ] && [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          fi
-          if [ -z "$SK" ]; then
-            echo "::error title=RunnerEnv::sdkmanager not found on PATH or under ANDROID_HOME — cannot provision the emulator"
-            exit 0
-          fi
-          yes | "$SK" --licenses >/dev/null 2>&1 || true
-          if "$SK" --install "emulator" "system-images;android-30;google_apis;x86_64" </dev/null >/tmp/sdkinst.log 2>&1; then
-            diag "system image android-30 google_apis x86_64 ready"
-          else
-            echo "::error title=SdkInstall::emulator/system-image install failed: $(tail -3 /tmp/sdkinst.log | tr '\n' ' ' | cut -c1-300)"
-          fi
-          # The runner image ships the SDK but does NOT put its tools on PATH — and
-          # android-emulator-runner invokes sdkmanager/avdmanager/adb/emulator by bare
-          # name, dying with exit 2 before the test script ever runs. Symlink them.
-          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          for tool in cmdline-tools/latest/bin/sdkmanager cmdline-tools/latest/bin/avdmanager platform-tools/adb emulator/emulator; do
-            src="$SDK/$tool"
-            dst="/usr/local/bin/$(basename "$tool")"
-            if [ -x "$src" ]; then
-              sudo ln -sf "$src" "$dst" && diag "linked $(basename "$tool")"
-            else
-              echo "::warning title=RunnerEnv::missing $src"
-            fi
-          done
-          command -v sdkmanager >/dev/null && command -v adb >/dev/null && command -v emulator >/dev/null && \
-            echo "::notice title=RunnerEnv::toolchain complete (sdkmanager+adb+emulator on PATH)" || \
-            echo "::error title=RunnerEnv::toolchain incomplete after symlinking" 
-
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run instrumented tests on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          arch: x86_64
-          target: google_apis
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: |
-            # NOTE: android-emulator-runner runs this via /usr/bin/sh (dash) — POSIX only,
-            # no pipefail (dash rejects it with exit 2 before Gradle ever starts).
-            if ! ./gradlew connectedDebugAndroidTest --stacktrace > emu.log 2>&1; then
-              adb logcat -d 2>/dev/null | tail -150 > logcat-tail.txt || true
-              echo "### connectedDebugAndroidTest failed — gradle tail:"
-              tail -100 emu.log
+      - name: Provision SDK tools + system image
+        run: |
+          diag() { echo "::notice title=RunnerEnv::$1"; }
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          diag "ANDROID_HOME=$SDK kvm=$([ -e /dev/kvm ] && echo present || echo MISSING)"
+          SK="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          AV="$SDK/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$SK" ]; then
+            echo "::error title=RunnerEnv::sdkmanager missing at $SK — runner image changed?"
+            exit 1
+          fi
+          yes | "$SK" --licenses >/dev/null 2>&1 || true
+          IMG="system-images;android-30;google_apis;x86_64"
+          if [ -d "$SDK/system-images/android-30/google_apis/x86_64" ]; then
+            diag "system image already present"
+          elif "$SK" --install "emulator" "$IMG" </dev/null >/tmp/sdkinst.log 2>&1; then
+            diag "installed emulator + $IMG"
+          else
+            echo "::error title=SdkInstall::failed: $(tail -3 /tmp/sdkinst.log | tr '\n' ' ' | cut -c1-300)"
+            exit 1
+          fi
+          # Runner image keeps the SDK off PATH — expose the tools for this job.
+          for tool in cmdline-tools/latest/bin/sdkmanager cmdline-tools/latest/bin/avdmanager platform-tools/adb emulator/emulator; do
+            [ -x "$SDK/$tool" ] && sudo ln -sf "$SDK/$tool" "/usr/local/bin/$(basename "$tool")"
+          done
+          command -v sdkmanager >/dev/null && command -v avdmanager >/dev/null && \
+            command -v adb >/dev/null && command -v emulator >/dev/null && \
+            diag "toolchain on PATH" || { echo "::error title=RunnerEnv::toolchain incomplete"; exit 1; }
+
+      - name: Boot emulator + run instrumented tests
+        run: |
+          set -eo pipefail   # bash on ubuntu runners — pipefail is fine here
+          diag() { echo "::notice title=Emulator::$1"; }
+          err()  { echo "::error title=Emulator::$1"; }
+
+          # Fresh AVD every run (idempotent).
+          adb kill-server >/dev/null 2>&1 || true
+          echo no | avdmanager create avd -n skydive -k "system-images;android-30;google_apis;x86_64" -f >/tmp/avd.log 2>&1 || {
+            err "avdmanager create failed: $(tail -3 /tmp/avd.log | tr '\n' ' ' | cut -c1-300)"; exit 1;
+          }
+          diag "AVD created"
+
+          emulator -avd skydive -no-window -gpu swiftshader_indirect -noaudio \
+            -no-boot-anim -camera-back none -no-snapshot >/tmp/emulator.log 2>&1 &
+          EMU_PID=$!
+          diag "emulator pid $EMU_PID — waiting for boot"
+
+          if ! timeout 120 adb wait-for-device; then
+            err "adb never saw the emulator (120s): $(tail -5 /tmp/emulator.log | tr '\n' ' ' | cut -c1-300)"
+            exit 1
+          fi
+          booted=0
+          for i in $(seq 1 90); do
+            if ! kill -0 "$EMU_PID" 2>/dev/null; then
+              err "emulator process died during boot: $(tail -5 /tmp/emulator.log | tr '\n' ' ' | cut -c1-300)"
               exit 1
             fi
-            tail -30 emu.log
+            b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            if [ "$b" = "1" ]; then booted=1; break; fi
+            sleep 2
+          done
+          if [ "$booted" != "1" ]; then
+            err "boot timeout after ~180s: $(tail -5 /tmp/emulator.log | tr '\n' ' ' | cut -c1-300)"
+            exit 1
+          fi
+          diag "booted in ~$((i * 2))s"
+
+          # Calm the animations down (helps Espresso-style waits; harmless for Compose).
+          adb shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
+          adb shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
+          adb shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
+
+          if ./gradlew connectedDebugAndroidTest --stacktrace > emu.log 2>&1; then
+            diag "connectedDebugAndroidTest PASSED"
+            tail -20 emu.log
+          else
+            adb logcat -d 2>/dev/null | tail -150 > logcat-tail.txt || true
+            err "connectedDebugAndroidTest FAILED — gradle tail: $(grep -E '^e: |FAILURE:|What went wrong|tests? failed|Error' emu.log | head -8 | tr '\n' ' ' | cut -c1-400)"
+            tail -60 emu.log
+            exit 1
+          fi
 
       - name: Surface test failures as annotations
         if: failure()
         run: |
-          if [ -f emu.log ]; then
-            echo "::error title=Emulator::the test script DID run — gradle/connectedAndroidTest failed (details below)"
-          else
-            echo "::error title=Emulator::the test script NEVER ran — the action failed before executing it (AVD/boot stage)"
-          fi
           python3 - <<'PY' || true
           import glob, re, html, os
           n = 0
@@ -118,19 +140,14 @@ jobs:
                       n += 1
                       if n >= 40:
                           raise SystemExit
-          if n == 0:
-              # Compilation / install failures don't produce <failure> entries — surface the log.
-              for logf in ('emu.log',):
-                  if os.path.exists(logf):
-                      data = open(logf, errors='ignore').read()
-                      for line in data.splitlines():
-                          if re.match(r'^e: |error: |FAILURE:|What went wrong|INSTRUMENTATION_STATUS: (Error|shortMsg)', line):
-                              print(f'::error title=Emulator build::{line[:300]}')
-                              n += 1
-                              if n >= 40:
-                                  break
-              if n == 0:
-                  print('::error title=Emulator::connectedDebugAndroidTest failed — see the run log artifact')
+          if n == 0 and os.path.exists('emu.log'):
+              data = open('emu.log', errors='ignore').read()
+              for line in data.splitlines():
+                  if re.match(r'^e: |error: |FAILURE:|What went wrong|INSTRUMENTATION_STATUS: (Error|shortMsg)', line):
+                      print(f'::error title=Emulator build::{line[:300]}')
+                      n += 1
+                      if n >= 40:
+                          break
           PY
           {
             echo "### Emulator failure tail"
