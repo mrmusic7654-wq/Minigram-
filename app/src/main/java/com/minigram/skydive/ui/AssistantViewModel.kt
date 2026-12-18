@@ -55,15 +55,9 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     private val context: Context get() = getApplication<Application>()
 
-    private val taskBoxCallbacks = object : TaskBox.Callbacks {
-        override fun onSuggestion(text: String) {
-            AgentEngine.submitText(text)
-        }
-    }
 
 
-
-    /** After every completed turn: refresh the result box with what we did + suggestions. */
+    /** After every completed turn: refresh the result box with what we did. */
     private fun onTurnFinished(st: AgentEngine.EngineState) {
         if (!settings.value.taskBox || !_permissions.value.overlay) return
         val last = st.messages.lastOrNull {
@@ -75,8 +69,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         val summary = listOf(said, if (did.isNotBlank()) "did: $did" else "")
             .filter { it.isNotBlank() }
             .joinToString("\n")
-        if (summary.isBlank() && st.suggestions.isEmpty()) return
-        TaskBox.update(TaskBox.Content(summary, st.suggestions))
+        if (summary.isBlank()) return
+        TaskBox.update(TaskBox.Content(summary))
         TaskBox.show(context)
     }
 
@@ -91,7 +85,6 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         AgentEngine.ensureInitialized(context)
-        TaskBox.setCallbacks(taskBoxCallbacks)
         viewModelScope.launch {
             var lastPhase = AgentEngine.state.value.phase
             AgentEngine.state.collect { st ->
@@ -123,6 +116,18 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
             key = settings.value.keyConfigured,
         )
         reconcileFloatingCursor()
+        ensureHandsFreeSession()
+    }
+
+    /**
+     * Hands-free means the session exists whenever the mic can be used — not only after a
+     * manual mic tap. Starts (or re-asserts) the foreground service; the service itself
+     * honors the Hands-free setting when it calls [AgentEngine.startSession].
+     */
+    private fun ensureHandsFreeSession() {
+        if (!settings.value.handsFree) return
+        if (!_permissions.value.mic) return
+        AssistantService.start(context)
     }
 
     // ---- Floating cursor (overlay outside the app) --------------------------------------------

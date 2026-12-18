@@ -53,6 +53,9 @@ class AccessibilityAgent : AccessibilityService() {
 
     private var refMap: Map<Int, Rect> = emptyMap()
 
+    /** Label per ref from the capture the model saw — used to re-validate refs mid-chain. */
+    private var refLabels: Map<Int, String> = emptyMap()
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -86,6 +89,7 @@ class AccessibilityAgent : AccessibilityService() {
         if (windows.isEmpty()) return null
         val sb = StringBuilder()
         val map = HashMap<Int, Rect>()
+        val labels = HashMap<Int, String>()
         val seen = HashSet<String>()
         var ref = 0
         windows.forEachIndexed { index, window ->
@@ -94,9 +98,10 @@ class AccessibilityAgent : AccessibilityService() {
                 sb.append("APP: ${root.packageName ?: "?"} / ${root.className ?: "?"}\n")
             }
             sb.append("WINDOW ${index + 1}:\n")
-            ref = walk(root, 0, sb, map, seen, ref)
+            ref = walk(root, 0, sb, map, labels, seen, ref)
         }
         refMap = map
+        refLabels = labels
         return if (sb.isBlank()) null else sb.toString().trimEnd()
     }
 
@@ -105,6 +110,7 @@ class AccessibilityAgent : AccessibilityService() {
         depth: Int,
         sb: StringBuilder,
         map: MutableMap<Int, Rect>,
+        labels: MutableMap<Int, String>,
         seen: MutableSet<String>,
         startRef: Int,
     ): Int {
@@ -142,6 +148,7 @@ class AccessibilityAgent : AccessibilityService() {
                 if (fresh && budgetOk) {
                     ref++
                     map[ref] = Rect(bounds)
+                    labels[ref] = label.take(80)
                     val flags = buildString {
                         if (node.isClickable) append("click ")
                         if (node.isLongClickable) append("long ")
@@ -167,7 +174,7 @@ class AccessibilityAgent : AccessibilityService() {
             } catch (t: Throwable) {
                 null
             } ?: continue
-            ref = walk(child, depth + 1, sb, map, seen, ref)
+            ref = walk(child, depth + 1, sb, map, labels, seen, ref)
         }
         return ref
     }
@@ -234,16 +241,14 @@ class AccessibilityAgent : AccessibilityService() {
     private fun resolvePoint(action: AgentAction): Pair<Int, Int>? {
         val ref = action.ref
         if (ref != null) {
-            val bounds = refMap[ref]
-            if (bounds != null) {
-                // Re-read the screen: if the element moved or vanished, abort loudly.
-                refreshRefs()
-                val fresh = refMap[ref]
-                val target = fresh ?: bounds
-                if (fresh == null) return null
-                return target.centerX() to target.centerY()
-            }
-            return null
+            val bounds = refMap[ref] ?: return null
+            val oldLabel = refLabels[ref].orEmpty()
+            // Re-read the screen: if the element moved, vanished or the number now
+            // belongs to something else, abort loudly instead of tapping a stranger.
+            refreshRefs()
+            if (!stillMatches(oldLabel, bounds, ref)) return null
+            val fresh = refMap[ref] ?: return null
+            return fresh.centerX() to fresh.centerY()
         }
         val x = action.x ?: return null
         val y = action.y ?: return null
@@ -254,14 +259,29 @@ class AccessibilityAgent : AccessibilityService() {
         val windows = externalWindows()
         if (windows.isEmpty()) return
         val map = HashMap<Int, Rect>()
+        val labels = HashMap<Int, String>()
         val seen = HashSet<String>()
         var ref = 0
         val sb = StringBuilder()
         windows.forEach { w ->
             val root = w.root ?: return@forEach
-            ref = walk(root, 0, sb, map, seen, ref)
+            ref = walk(root, 0, sb, map, labels, seen, ref)
         }
         refMap = map
+        refLabels = labels
+    }
+
+    /**
+     * After a re-capture, ref numbers are reassigned from scratch — the same number can
+     * point at a completely different element once the screen changed. Accept the tap only
+     * when the element still looks like the one the model planned around (same label, or —
+     * for label-less icon controls — roughly the same spot).
+     */
+    private fun stillMatches(oldLabel: String, oldBounds: Rect, ref: Int): Boolean {
+        val fresh = refMap[ref] ?: return false
+        if (oldLabel.isNotBlank()) return oldLabel == refLabels[ref]
+        return fresh.centerX() in oldBounds.left..oldBounds.right &&
+            fresh.centerY() in oldBounds.top..oldBounds.bottom
     }
 
     private fun swipe(action: AgentAction): StepResult {
@@ -379,7 +399,11 @@ class AccessibilityAgent : AccessibilityService() {
         if (text.isEmpty()) return StepResult(false, "empty text")
         if (ref == null) return typeIntoFocused(text)
         val bounds = refMap[ref] ?: return StepResult(false, "element no longer on screen")
+        val oldLabel = refLabels[ref].orEmpty()
         refreshRefs()
+        if (!stillMatches(oldLabel, bounds, ref)) {
+            return StepResult(false, "element changed on screen")
+        }
         val fresh = refMap[ref] ?: return StepResult(false, "element no longer on screen")
         val node = findEditableAt(fresh) ?: findEditableAt(bounds)
             ?: return StepResult(false, "element is not a text field")

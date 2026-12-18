@@ -447,7 +447,7 @@ private fun AgentCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
         )
         SwitchRow(
             label = "Result box",
-            description = "Floating box with what SkyDive did + tappable suggestions (needs overlay)",
+            description = "Floating box showing what SkyDive did after each task (needs overlay permission)",
             checked = settings.taskBox,
             onChange = { v -> onUpdate { it.copy(taskBox = v) } },
         )

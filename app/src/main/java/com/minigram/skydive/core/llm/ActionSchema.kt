@@ -81,16 +81,29 @@ data class AgentAction(
 object ActionParser {
 
     private val FENCE = Regex("```actions")
+    private val BARE_TYPE = Regex("\\{\\s*\"type\"")
 
     fun parse(raw: String): ParsedReply {
-        val idx = FENCE.findAll(raw).lastOrNull()?.range?.first ?: return ParsedReply(cleanReply(raw), emptyList())
-        val after = raw.substring(idx)
-        val body = after.substringAfter("```actions")
-        val closeIdx = body.indexOf("```")
-        val jsonRegion = if (closeIdx >= 0) body.substring(0, closeIdx) else body
-        val start = jsonRegion.indexOf('[')
-        val end = jsonRegion.lastIndexOf(']')
-        val actions = if (start >= 0 && end > start) parseArray(jsonRegion.substring(start, end + 1)) else emptyList()
+        val actions = mutableListOf<AgentAction>()
+        val fences = FENCE.findAll(raw).toList()
+        if (fences.isNotEmpty()) {
+            // Every ```actions block counts — models like to split a chain across fences.
+            for (m in fences) {
+                val after = raw.substring(m.range.last + 1)
+                val closeIdx = after.indexOf("```")
+                val jsonRegion = if (closeIdx >= 0) after.substring(0, closeIdx) else after
+                val start = jsonRegion.indexOf('[')
+                val end = jsonRegion.lastIndexOf(']')
+                if (start >= 0 && end > start) {
+                    actions += parseArray(jsonRegion.substring(start, end + 1))
+                }
+            }
+        } else {
+            // No fence at all: models sometimes emit the actions array inline.
+            val bare = BARE_TYPE.find(raw) ?: return ParsedReply(cleanReply(raw), emptyList())
+            val open = raw.lastIndexOf('[', bare.range.first)
+            if (open >= 0) actions += parseArray(raw.substring(open))
+        }
         return ParsedReply(cleanReply(raw), actions)
     }
 
@@ -107,33 +120,16 @@ object ActionParser {
         return t.replace(Regex("\\s+"), " ").trim()
     }
 
-    /** Reply text without the actions fence or suggestions line (what gets shown and spoken). */
+    /** Reply text without any actions payload (what gets shown and spoken). */
     fun cleanReply(raw: String): String {
-        val idx = FENCE.find(raw)?.range?.first ?: return stripSuggestions(raw).trim()
-        return stripSuggestions(raw.substring(0, idx)).trim()
-    }
-
-    private fun stripSuggestions(raw: String): String =
-        SUGGESTIONS_LINE.replace(raw, "")
-
-    private val SUGGESTIONS_LINE = Regex("(?m)^\\s*SUGGESTIONS:\\s*(\\[.*\\])\\s*$")
-
-    /**
-     * Optional follow-up chips the model offers after a task:
-     * `SUGGESTIONS: ["Open settings", "Turn on Wi-Fi"]` — parsed into tappable
-     * suggestions for the floating result box. Never spoken, never sent back as chat.
-     */
-    fun extractSuggestions(raw: String): List<String> {
-        val line = SUGGESTIONS_LINE.find(raw) ?: return emptyList()
-        val json = line.groupValues[1].ifBlank { return emptyList() }
-        return try {
-            val arr = JSONArray(json)
-            (0 until arr.length())
-                .mapNotNull { i -> arr.optString(i).trim().takeIf { t -> t.isNotBlank() } }
-                .take(4)
-        } catch (t: Throwable) {
-            emptyList()
+        val fenceIdx = FENCE.find(raw)?.range?.first
+        if (fenceIdx != null) return raw.substring(0, fenceIdx).trim()
+        val bare = BARE_TYPE.find(raw)
+        if (bare != null) {
+            val open = raw.lastIndexOf('[', bare.range.first)
+            if (open >= 0) return raw.substring(0, open).trim()
         }
+        return raw.trim()
     }
 
     private fun parseArray(json: String): List<AgentAction> = try {

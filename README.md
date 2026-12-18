@@ -1,6 +1,7 @@
 # SkyDive — Skydive, for your phone
 
 [![Android CI](https://github.com/mrmusic7654-wq/Minigram-/actions/workflows/android-ci.yml/badge.svg)](https://github.com/mrmusic7654-wq/Minigram-/actions/workflows/android-ci.yml)
+[![Emulator CI](https://github.com/mrmusic7654-wq/Minigram-/actions/workflows/emulator-ci.yml/badge.svg)](https://github.com/mrmusic7654-wq/Minigram-/actions/workflows/emulator-ci.yml)
 
 A **native Jetpack Compose / Kotlin Android app** that is the phone equivalent of
 [OpenAI Skydive](https://openai.com/index/meet-skydive/): you **speak**, it **sees your
@@ -61,12 +62,14 @@ Or open the project in Android Studio → let Gradle sync → Run ▶.
 
 ## Use it
 
-- Tap the **mic once** → hands-free loop starts (notification keeps it alive). Just speak:
-  *“Open WhatsApp and message mom I'm on my way.”*
+- **Hands-free is automatic**: once the mic permission is granted the foreground session
+  starts itself (notification keeps it alive) — no tap needed. Just speak:
+  *“Open WhatsApp and message mom I'm on my way.”* — chains run step by step and the
+  agent **re-reads the screen between steps** until the task is done (up to 4 passes).
 - Watch the **transcript**: partials appear live (italic teal), the reply streams in, action
   chips (`✓ tap @12`, `✗ … stale`) show what actually ran.
-- When the agent wants to touch text input, an **Approve / Deny** sheet appears (auto-denies
-  after 60 s).
+- When the agent wants to touch text input, an **Approve / Deny** sheet appears — in
+  hands-free mode just say **“yes”** or **“no”** (auto-denies after 60 s otherwise).
 - **Talk to interrupt** (barge-in) or hit **Stop** (top bar or notification) anytime.
 - Type instead of speaking with the bottom composer — same powers.
 
@@ -150,6 +153,9 @@ with *Forget API key*.
 - **Long-press any message** to copy it; the Log screen has a clear button.
 - **CI runs JVM unit tests** (`ActionParser` contract) on every push and ships both a
   debug and a debug-signed release APK artifact.
+- **Emulator CI** boots a headless Android 11 emulator on every push and runs the
+  instrumented smoke suite (`AppSmokeTest`): all four tabs, text submission, transcript →
+  log flow, fresh-install settings — reports upload as artifacts on every run.
 
 ## Troubleshooting
 

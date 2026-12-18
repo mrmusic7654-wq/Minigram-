@@ -21,7 +21,7 @@ import kotlin.math.min
 
 /**
  * The floating **result box**: a small overlay panel that shows what SkyDive just did
- * and any SUGGESTIONS the model offered — each one tappable to run it immediately.
+ * (last reply + the steps it ran) after every completed turn.
  *
  * - Drag by the header, resize from the bottom-right corner handle.
  * - Appears after every completed turn (when overlay permission is granted);
@@ -29,11 +29,7 @@ import kotlin.math.min
  */
 object TaskBox {
 
-    interface Callbacks {
-        fun onSuggestion(text: String)
-    }
-
-    data class Content(val summary: String, val suggestions: List<String>)
+    data class Content(val summary: String)
 
     private const val MIN_W_DP = 220
     private const val MIN_H_DP = 140
@@ -43,18 +39,10 @@ object TaskBox {
     private var root: FrameLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var summaryView: TextView? = null
-    private var suggestLabel: TextView? = null
-    private var suggestContainer: LinearLayout? = null
 
-    @Volatile
-    private var callbacks: Callbacks? = null
     private var lastContent: Content? = null
 
     val isShowing: Boolean get() = root != null
-
-    fun setCallbacks(cb: Callbacks) {
-        callbacks = cb
-    }
 
     fun show(context: Context) {
         mainHandler.post { showInternal(context.applicationContext) }
@@ -136,8 +124,6 @@ object TaskBox {
         root = null
         params = null
         summaryView = null
-        suggestLabel = null
-        suggestContainer = null
         windowManager = null
     }
 
@@ -207,20 +193,6 @@ object TaskBox {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
         ))
 
-        suggestLabel = TextView(context).apply {
-            text = "SUGGESTIONS — tap to run"
-            setTextColor(Color.parseColor("#B26BFF"))
-            textSize = 11f
-            typeface = android.graphics.Typeface.MONOSPACE
-            setPadding(0, dp(density, 10f), 0, dp(density, 4f))
-        }
-        body.addView(suggestLabel)
-
-        suggestContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        body.addView(suggestContainer)
-
         scroll.addView(body, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
         ))
@@ -256,32 +228,6 @@ object TaskBox {
             content == null -> "Listening… ask me anything."
             content.summary.isNotBlank() -> content.summary
             else -> "Done."
-        }
-        val suggestions = content?.suggestions ?: emptyList()
-        suggestLabel?.visibility = if (suggestions.isEmpty()) View.GONE else View.VISIBLE
-        suggestContainer?.removeAllViews()
-        if (suggestions.isNotEmpty()) {
-            val ctx = container.context
-            val density = ctx.resources.displayMetrics.density
-            suggestions.forEach { text ->
-                val chip = TextView(ctx).apply {
-                    this.text = "→ $text"
-                    setTextColor(Color.parseColor("#00F0FF"))
-                    textSize = 13f
-                    typeface = android.graphics.Typeface.MONOSPACE
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(density, 10f).toFloat()
-                        setColor(Color.parseColor("#CC0A0410"))
-                        setStroke(dp(density, 1f).toInt(), Color.parseColor("#B26BFF"))
-                    }
-                    setPadding(dp(density, 12f), dp(density, 8f), dp(density, 12f), dp(density, 8f))
-                    setOnClickListener { callbacks?.onSuggestion(text.removePrefix("→ ")) }
-                }
-                suggestContainer?.addView(chip, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(density, 6f) })
-            }
         }
     }
 

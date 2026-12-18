@@ -499,7 +499,8 @@ private fun ApprovalDialog(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Denies automatically after 60 seconds.",
+                    "Hands-free? Just say \u201cyes\u201d to approve or \u201cno\u201d to cancel. " +
+                        "Otherwise it denies automatically after 60 seconds.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

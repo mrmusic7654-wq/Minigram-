@@ -1,0 +1,111 @@
+name: Emulator CI
+
+# Boots a headless Android emulator on every push and runs the instrumented smoke
+# suite (AppSmokeTest) — navigation, transcript, log, fresh-install settings — plus
+# whatever else gets added under app/src/androidTest. Same contract as a real phone
+# minus mic/network keys, so failures are real app bugs, not flake.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  instrumented:
+    name: Emulator smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run instrumented tests on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set -o pipefail
+            ./gradlew connectedDebugAndroidTest --stacktrace 2>&1 | tee emu.log || {
+              echo "### Emulator run failed — logcat tail"
+              adb logcat -d 2>/dev/null | tail -150 > logcat-tail.txt || true
+              exit 1
+            }
+
+      - name: Surface test failures as annotations
+        if: failure()
+        run: |
+          python3 - <<'PY' || true
+          import glob, re, html, os
+          n = 0
+          for f in glob.glob('app/build/outputs/androidTest-results/**/*.xml', recursive=True):
+              data = open(f, errors='ignore').read()
+              for m in re.finditer(r'<testcase[^>]*name="([^"]*)"[^>]*>(.*?)</testcase>', data, re.S):
+                  fm = re.search(r'<failure[^>]*message="([^"]*)"', m.group(2))
+                  if fm:
+                      msg = html.unescape(fm.group(1)).replace(chr(10), ' ')[:400]
+                      print(f'::error title=Instrumented {m.group(1)}::{msg}')
+                      n += 1
+                      if n >= 40:
+                          raise SystemExit
+          if n == 0:
+              # Compilation / install failures don't produce <failure> entries — surface the log.
+              for logf in ('emu.log',):
+                  if os.path.exists(logf):
+                      data = open(logf, errors='ignore').read()
+                      for line in data.splitlines():
+                          if re.match(r'^e: |error: |FAILURE:|What went wrong|INSTRUMENTATION_STATUS: (Error|shortMsg)', line):
+                              print(f'::error title=Emulator build::{line[:300]}')
+                              n += 1
+                              if n >= 40:
+                                  break
+              if n == 0:
+                  print('::error title=Emulator::connectedDebugAndroidTest failed — see the run log artifact')
+          PY
+          {
+            echo "### Emulator failure tail"
+            echo '```'
+            tail -120 emu.log 2>/dev/null || echo "(no emu.log)"
+            echo '```'
+            if [ -f logcat-tail.txt ]; then
+              echo "### logcat tail"
+              echo '```'
+              tail -80 logcat-tail.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload emulator reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-test-reports
+          path: |
+            app/build/reports/androidTests/**
+            app/build/outputs/androidTest-results/**
+            emu.log
+            logcat-tail.txt
+          retention-days: 14
+          if-no-files-found: ignore

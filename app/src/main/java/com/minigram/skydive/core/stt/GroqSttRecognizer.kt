@@ -75,6 +75,16 @@ class GroqSttRecognizer(
         listener.onSttState(SttState.IDLE)
     }
 
+    /**
+     * Transient mic failures (device busy, recorder not ready yet) used to kill the loop
+     * forever while claiming "retrying…" — that silently broke hands-free mode. Come back
+     * instead, as long as this session is still the live one.
+     */
+    private fun retryLoop(mySession: Int) {
+        if (!running.get() || mySession != session) return
+        loopJob = scope.launch { recordLoop(mySession) }
+    }
+
     // -----------------------------------------------------------------------------------------
     // The loop
     // -----------------------------------------------------------------------------------------
@@ -112,7 +122,7 @@ class GroqSttRecognizer(
             Log.w(TAG, "AudioRecord create failed", t)
             listener.onSttError("Could not open the microphone — retrying…", fatal = false)
             delay(1_500)
-            running.set(false)
+            retryLoop(mySession)
             return
         }
 
@@ -120,7 +130,7 @@ class GroqSttRecognizer(
             record.release()
             listener.onSttError("Microphone unavailable — retrying…", fatal = false)
             delay(1_500)
-            running.set(false)
+            retryLoop(mySession)
             return
         }
 
@@ -130,7 +140,7 @@ class GroqSttRecognizer(
             record.release()
             listener.onSttError("Microphone unavailable — retrying…", fatal = false)
             delay(1_500)
-            running.set(false)
+            retryLoop(mySession)
             return
         }
 

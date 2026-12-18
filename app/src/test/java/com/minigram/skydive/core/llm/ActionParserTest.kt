@@ -87,19 +87,29 @@ class ActionParserTest {
     }
 
     @Test
-    fun extractSuggestions_parsesChips() {
-        val raw = "Done — Wi-Fi is on.\n\nSUGGESTIONS: [\"Open settings\", \"Turn on Bluetooth\"]"
-        val chips = ActionParser.extractSuggestions(raw)
-        assertEquals(2, chips.size)
-        assertEquals("Open settings", chips[0])
-        assertEquals("Turn on Bluetooth", chips[1])
-        assertTrue(ActionParser.extractSuggestions("No chips here.").isEmpty())
-        assertTrue(ActionParser.extractSuggestions("SUGGESTIONS: not json").isEmpty())
+    fun multipleFences_chainAllActions() {
+        val raw = "Opening Wi-Fi.\n```actions\n[{\"type\":\"open_app\",\"package\":\"com.android.settings\"}]\n```\n" +
+            "Then toggling.\n```actions\n[{\"type\":\"tap\",\"ref\":4},{\"type\":\"scroll\",\"direction\":\"down\"}]\n```"
+        val p = ActionParser.parse(raw)
+        assertEquals(3, p.actions.size)
+        assertEquals("open_app", p.actions[0].type)
+        assertEquals("tap", p.actions[1].type)
+        assertEquals("scroll", p.actions[2].type)
+        assertEquals("Opening Wi-Fi.", p.reply)
     }
 
     @Test
-    fun cleanReply_neverLeaksSuggestionsLine() {
-        val raw = "All set.\n```actions\n[]\n```\nSUGGESTIONS: [\"Next step\"]"
-        assertEquals("All set.", ActionParser.cleanReply(raw))
+    fun bareJsonArray_withoutFenceStillParses() {
+        val raw = "Opening settings now. [{\"type\":\"open_app\",\"package\":\"com.android.settings\"}]"
+        val p = ActionParser.parse(raw)
+        assertEquals(1, p.actions.size)
+        assertEquals("open_app", p.actions[0].type)
+        assertEquals("Opening settings now.", p.reply)
+    }
+
+    @Test
+    fun cleanReply_stripsBareArrayFromSpokenText() {
+        val raw = "Done. [{\"type\":\"wait\",\"ms\":300}]"
+        assertEquals("Done.", ActionParser.cleanReply(raw))
     }
 }
