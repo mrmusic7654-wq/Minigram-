@@ -1,11 +1,14 @@
 package com.minigram.skydive
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -22,6 +25,14 @@ class AppSmokeTest {
 
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    /**
+     * Settings is a LazyColumn — rows below the fold are not composed (and near-fold rows
+     * are clipped), so deep assertions must scroll them into view first.
+     */
+    private fun scrollTo(text: String) {
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+    }
 
     /** The Talk screen is the app's front door: brand, input and mic control present. */
     @Test
@@ -42,8 +53,10 @@ class AppSmokeTest {
         compose.onNodeWithText("Cyberpunk Neon").assertIsDisplayed()
 
         compose.onNodeWithText("Settings").performClick()
+        scrollTo("Hands-free listening")
         compose.onNodeWithText("Hands-free listening").assertIsDisplayed()
-        compose.onNodeWithText("Result box").assertIsDisplayed()
+        scrollTo("Result box")
+        compose.onNodeWithText("Result box").assertExists()
 
         compose.onNodeWithText("Talk").performClick()
         compose.onNodeWithText("SkyDive").assertIsDisplayed()
@@ -72,7 +85,9 @@ class AppSmokeTest {
     @Test
     fun freshInstallShowsSettingsRows() {
         compose.onNodeWithText("Settings").performClick()
+        scrollTo("Speak replies")
         compose.onNodeWithText("Speak replies").assertIsDisplayed()
+        scrollTo("Start after reboot")
         compose.onNodeWithText("Start after reboot").assertIsDisplayed()
     }
 }

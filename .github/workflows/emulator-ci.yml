@@ -148,14 +148,25 @@ jobs:
                       n += 1
                       if n >= 40:
                           raise SystemExit
-          if n == 0 and os.path.exists('emu.log'):
+          # Gradle's connected-test output names failing tests directly — use it as a
+          # second source when the XMLs are missing or oddly shaped.
+          if os.path.exists('emu.log'):
               data = open('emu.log', errors='ignore').read()
-              for line in data.splitlines():
-                  if re.match(r'^e: |error: |FAILURE:|What went wrong|INSTRUMENTATION_STATUS: (Error|shortMsg)', line):
-                      print(f'::error title=Emulator build::{line[:300]}')
-                      n += 1
-                      if n >= 40:
-                          break
+              for m in re.finditer(r'^(\S+Test\S*) > (\S+) .*FAILED', data, re.M):
+                  print(f'::error title=Failing test::{m.group(1)} > {m.group(2)}')
+                  n += 1
+              for m in re.finditer(r'java\.lang\.AssertionError[^\n]*', data):
+                  print(f'::error title=Assertion::{m.group(0)[:300]}')
+                  n += 1
+                  if n >= 40:
+                      raise SystemExit
+              if n == 0:
+                  for line in data.splitlines():
+                      if re.match(r'^e: |error: |FAILURE:|What went wrong', line):
+                          print(f'::error title=Emulator build::{line[:300]}')
+                          n += 1
+                          if n >= 40:
+                              break
           PY
           {
             echo "### Emulator failure tail"
