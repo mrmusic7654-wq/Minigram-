@@ -153,13 +153,22 @@ with *Forget API key*.
 - **Long-press any message** to copy it; the Log screen has a clear button.
 - **CI runs JVM unit tests** (`ActionParser` contract) on every push and ships both a
   debug and a debug-signed release APK artifact.
+- **Kill-switch "stop"** — say or type *stop / cancel / abort / never mind…* and a
+  running turn halts instantly with no LLM round-trip; with nothing running it just
+  acks “Nothing is running.” (the phone analog of DeskDive's double-Escape and
+  OpenDive's spoken stop). The notification and the header Stop button do the same.
+- **Live action narration** — while the agent works, the status line narrates the
+  exact step in flight (“Doing: tap @3”), OpenDive-dock style.
+- **Bounded model retries** — 429/5xx/network blips on the streaming call are retried
+  up to twice before the first token lands; auth and validation errors fail fast.
+- **Fail-closed approvals** — a confirmation nobody answers for 60 s is *denied* and
+  says so (“Approval timed out — denied.”); voice yes/no still works hands-free.
 - **Emulator CI** (manual orchestration — provision → cold boot → test → surface) boots
   a headless Android 11 (API 30) x86_64 emulator on every push and runs the instrumented
-  smoke suite `AppSmokeTest` — 5 tests: Talk screen, all four bottom-nav tabs (scrolling
+  smoke suite `AppSmokeTest` — 6 tests: Talk screen, all four bottom-nav tabs (scrolling
   the Settings LazyColumn), text submission → engine receipt → transcript display,
-  submitted-message → activity-log flow, fresh-install settings rows. Failure annotations
-  are self-emitted from both `emu.log` and `logcat-tail.txt`; the run is green on
-  `arena/7d61080d-minigram`.
+  submitted-message → activity-log flow, fresh-install settings rows, kill-switch ack.
+  Failure annotations are self-emitted from both `emu.log` and `logcat-tail.txt`.
 
 ## Troubleshooting
 

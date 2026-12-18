@@ -153,6 +153,37 @@ class AppSmokeTest {
     }
 
     /** The Talk screen is the app's front door: brand, input and mic control present. */
+    /**
+     * Kill-switch (DeskDive/OpenDive "stop"): typed "stop" with nothing running must be
+     * acknowledged locally — never an LLM round-trip — and must not add a chat message.
+     */
+    @Test
+    fun stopWordWhenIdleAcksLocally() {
+        AgentEngine.stopAll() // clear any turn a previous test left mid-flight
+        compose.waitUntil(4_000) {
+            val ph = AgentEngine.state.value.phase
+            ph == AgentEngine.Phase.IDLE || ph == AgentEngine.Phase.LISTENING
+        }
+        val before = AgentEngine.state.value.messages.size
+        val field = compose.onNode(hasSetTextAction())
+        field.performClick()
+        field.performTextInput("stop")
+        compose.waitUntil(3_000) {
+            compose.onAllNodesWithText("stop").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Send")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Nothing is running.").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithText("Nothing is running.").onFirst().assertIsDisplayed()
+        assertTrue(
+            "kill-switch must not create a chat message",
+            AgentEngine.state.value.messages.size == before,
+        )
+        AgentEngine.clearNotice()
+    }
+
     @Test
     fun talkScreenLoads() {
         compose.onNodeWithText("SkyDive").assertIsDisplayed()

@@ -536,7 +536,9 @@ private fun phaseSubLabel(state: AgentEngine.EngineState): String = when (state.
         if (state.partial.isNotBlank()) state.partial else "Go ahead, I'm listening"
     AgentEngine.Phase.THINKING -> "Reading the screen and planning"
     AgentEngine.Phase.CONFIRMING -> "Tap Approve to let it run"
-    AgentEngine.Phase.ACTING -> "Tapping, swiping, typing…"
+    AgentEngine.Phase.ACTING ->
+        if (state.currentAction.isNotBlank()) "Doing: ${state.currentAction}"
+        else "Tapping, swiping, typing…"
     AgentEngine.Phase.SPEAKING -> "Talk to interrupt"
 }
 

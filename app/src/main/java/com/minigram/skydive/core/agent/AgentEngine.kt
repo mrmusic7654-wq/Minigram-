@@ -8,6 +8,7 @@ import com.minigram.skydive.core.llm.ActionParser
 import com.minigram.skydive.core.llm.AgentAction
 import com.minigram.skydive.core.llm.LlmClient
 import com.minigram.skydive.core.llm.LlmClients
+import com.minigram.skydive.core.llm.LlmRetry
 import com.minigram.skydive.core.llm.LlmMessage
 import com.minigram.skydive.core.screen.ScreenCapturer
 import com.minigram.skydive.core.service.AccessibilityAgent
@@ -89,6 +90,8 @@ object AgentEngine {
         val screenActive: Boolean = false,
         /** Live "thinking" text streamed by reasoning models (Groq GPT-OSS, Claude, Gemini). */
         val reasoning: String = "",
+        /** Live narration of the action currently executing (dock-style ticker). */
+        val currentAction: String = "",
         /** Recent session activity for the Log screen (newest last, capped). */
         val log: List<LogEntry> = emptyList(),
     )
@@ -293,6 +296,7 @@ object AgentEngine {
             it.copy(
                 pending = null,
                 partial = "",
+                currentAction = "",
                 phase = if (it.listening) Phase.LISTENING else Phase.IDLE,
             )
         }
@@ -479,6 +483,24 @@ object AgentEngine {
                 }
             }
         }
+        // Kill-switch (DeskDive double-Escape / OpenDive spoken "stop"): abort a running
+        // turn — or pause the ear — without spending an LLM round-trip.
+        if (StopWords.matches(userText)) {
+            earlyJob?.cancel()
+            earlyFired = false
+            log(LogKind.USER, userText)
+            val running = currentJob?.isActive == true ||
+                st.phase in setOf(Phase.THINKING, Phase.ACTING, Phase.SPEAKING, Phase.CONFIRMING)
+            when {
+                running -> stopAll()
+                st.listening -> {
+                    pauseListening()
+                    notice("Listening paused.")
+                }
+                else -> notice("Nothing is running.")
+            }
+            return
+        }
         lastSubmitted = userText
         log(LogKind.USER, userText)
         val gen = ++generation
@@ -565,6 +587,9 @@ object AgentEngine {
 
                 val reasoningBuf = StringBuilder()
                 try {
+                    var attempt = 0
+                    while (true) {
+                    try {
                     client.stream(
                         settings = settings,
                         system = system,
@@ -583,6 +608,20 @@ object AgentEngine {
                             }
                         },
                     )
+                        break
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        // Retry only before a single token streams — a half buffer would
+                        // corrupt the reply. 429/5xx/network blips get two chances.
+                        val retryable = buffer.length == 0 && attempt < 2 &&
+                            LlmRetry.isRetryable(t.message)
+                        if (!retryable) throw t
+                        attempt++
+                        log(LogKind.INFO, "model request failed (${t.message?.take(80)}) — retry $attempt/2")
+                        delay(1_000L * attempt)
+                    }
+                    }
                 } finally {
                     activeLlm = null
                 }
@@ -643,17 +682,24 @@ object AgentEngine {
                         _state.update {
                             it.copy(pending = PendingBatch(parsed.actions, approvalReason(parsed.actions)))
                         }
-                        approved = withTimeoutOrNull(APPROVAL_TIMEOUT_MS) { decision.await() } ?: false
+                        val outcome = withTimeoutOrNull(APPROVAL_TIMEOUT_MS) { decision.await() }
+                        approved = outcome ?: false
                         _state.update { it.copy(pending = null) }
                         approval = null
                         if (gen != generation) return
-                        if (!approved) notice("Cancelled — nothing was tapped.")
+                        if (!approved) {
+                            notice(
+                                if (outcome == null) "Approval timed out — denied."
+                                else "Cancelled — nothing was tapped.",
+                            )
+                        }
                     }
                     if (approved && gen == generation) {
                         setPhase(gen, Phase.ACTING)
                         val steps = mutableListOf<Step>()
                         for (action in parsed.actions) {
                             if (gen != generation) break
+                            _state.update { it.copy(currentAction = action.label()) }
                             val result = executeOne(action, settings)
                             steps.add(
                                 Step(
@@ -666,6 +712,7 @@ object AgentEngine {
                             log(if (last.ok) LogKind.ACTION else LogKind.WARN, (if (last.ok) "✓ " else "✗ ") + last.label)
                             delay(settings.actionSpeed.delayMs)
                         }
+                        _state.update { it.copy(currentAction = "") }
                         delay(450) // let the screen settle before the next capture
                         acted = true
                         allOk = steps.isNotEmpty() && steps.all { it.ok }
@@ -696,7 +743,7 @@ object AgentEngine {
         } finally {
             currentReply = ""
             if (gen == generation) {
-                _state.update { it.copy(reasoning = "") }
+                _state.update { it.copy(reasoning = "", currentAction = "") }
                 resetPhase()
             }
         }
