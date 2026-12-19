@@ -136,8 +136,18 @@ jobs:
         if: failure()
         run: |
           python3 - <<'PY' || true
-          import glob, re, html, os
+          import glob, re, html, os, xml.etree.ElementTree as ET
           n = 0
+          for path in glob.glob('app/build/outputs/androidTest-results/**/*.xml', recursive=True):
+              try:
+                  root = ET.parse(path).getroot()
+                  for case in root.iter('testcase'):
+                      for failure in list(case.findall('failure')) + list(case.findall('error')):
+                          detail = ' '.join((failure.text or failure.get('message', '')).split())[:1200]
+                          print('::error title=Instrumented ' + case.get('name', '?') + '::' + detail.replace('%', '%25'))
+                          n += 1
+              except ET.ParseError:
+                  pass
           for f in glob.glob('app/build/outputs/androidTest-results/**/*.xml', recursive=True):
               data = open(f, errors='ignore').read()
               for m in re.finditer(r'<testcase[^>]*name="([^"]*)"[^>]*>(.*?)</testcase>', data, re.S):
