@@ -139,8 +139,9 @@ with *Forget API key*.
   approvals and warnings (`[!!]`), with timestamps. Newest at the bottom.
 - **Floating cursor** — *Settings → Permissions → Floating cursor* shows a draggable neon
   cursor **on top of other apps** (overlay permission required). **Tap** it for a mini
-  menu (TALK / STOP / HIDE), **long-press** to stop immediately, **drag** to move it —
-  trigger SkyDive without switching back to its window.
+  menu (TALK / STOP / BOX / HIDE), **long-press** to stop immediately, **drag** to move it.
+  While enabled, a separate touch-through marker follows dispatched tap and swipe gestures;
+  it does not simulate actions and is not shown for accessibility-node scroll actions.
 
 ## Reliability & polish
 

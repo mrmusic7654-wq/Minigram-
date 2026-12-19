@@ -13,6 +13,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.minigram.skydive.core.llm.AgentAction
 import com.minigram.skydive.core.settings.ActionSpeed
+import com.minigram.skydive.overlay.ActionCursor
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -216,12 +217,12 @@ class AccessibilityAgent : AccessibilityService() {
     // Action execution
     // -----------------------------------------------------------------------------------------
 
-    fun execute(action: AgentAction, speed: ActionSpeed): StepResult = try {
+    fun execute(action: AgentAction, speed: ActionSpeed, showCursor: Boolean = false): StepResult = try {
         when (action.type) {
-            "tap" -> tapLike(action, longPress = false)
-            "long_press" -> tapLike(action, longPress = true)
-            "swipe" -> swipe(action)
-            "scroll" -> scroll(action.direction ?: "down")
+            "tap" -> tapLike(action, longPress = false, showCursor = showCursor)
+            "long_press" -> tapLike(action, longPress = true, showCursor = showCursor)
+            "swipe" -> swipe(action, showCursor)
+            "scroll" -> scroll(action.direction ?: "down", showCursor)
             "back" -> global(GLOBAL_ACTION_BACK, "back")
             "home" -> global(GLOBAL_ACTION_HOME, "home")
             "recents" -> global(GLOBAL_ACTION_RECENTS, "recents")
@@ -235,7 +236,7 @@ class AccessibilityAgent : AccessibilityService() {
         StepResult(false, "${action.type} failed: ${t.message ?: "error"}")
     }
 
-    private fun tapLike(action: AgentAction, longPress: Boolean): StepResult {
+    private fun tapLike(action: AgentAction, longPress: Boolean, showCursor: Boolean): StepResult {
         val (px, py) = resolvePoint(action) ?: return StepResult(false, "element no longer on screen")
         val path = Path().apply {
             moveTo(px.toFloat(), py.toFloat())
@@ -244,7 +245,7 @@ class AccessibilityAgent : AccessibilityService() {
             lineTo(px.toFloat() + 0.02f, py.toFloat() + 0.02f)
         }
         val duration = if (longPress) 700L else 60L
-        val ok = dispatchPath(path, duration)
+        val ok = dispatchPath(path, duration, px.toFloat(), py.toFloat(), px.toFloat(), py.toFloat(), showCursor)
         return if (ok) StepResult(true, "ok") else StepResult(false, "gesture rejected")
     }
 
@@ -294,7 +295,7 @@ class AccessibilityAgent : AccessibilityService() {
             oldBounds.right, oldBounds.bottom, fresh.centerX(), fresh.centerY())
     }
 
-    private fun swipe(action: AgentAction): StepResult {
+    private fun swipe(action: AgentAction, showCursor: Boolean): StepResult {
         val coords = listOf(action.x ?: 0.5f, action.y ?: 0.7f, action.toX ?: action.x ?: 0.5f, action.toY ?: 0.3f)
         if (coords.any { !ReferenceSafety.validCoordinate(it) }) return StepResult(false, "invalid swipe coordinates")
         val x1 = (action.x ?: 0.5f) * (screenW() - 1)
@@ -305,11 +306,11 @@ class AccessibilityAgent : AccessibilityService() {
             moveTo(x1, y1)
             lineTo(x2, y2)
         }
-        val ok = dispatchPath(path, 350)
+        val ok = dispatchPath(path, 350, x1, y1, x2, y2, showCursor)
         return if (ok) StepResult(true, "ok") else StepResult(false, "gesture rejected")
     }
 
-    private fun scroll(direction: String): StepResult {
+    private fun scroll(direction: String, showCursor: Boolean): StepResult {
         if (!direction.equals("up", true) && !direction.equals("down", true))
             return StepResult(false, "invalid scroll direction")
         val action = if (direction.equals("up", true)) {
@@ -332,7 +333,8 @@ class AccessibilityAgent : AccessibilityService() {
             moveTo(screenW() * 0.5f, screenH() * fromY)
             lineTo(screenW() * 0.5f, screenH() * toY)
         }
-        val ok = dispatchPath(path, 300)
+        val ok = dispatchPath(path, 300, screenW() * 0.5f, screenH() * fromY,
+            screenW() * 0.5f, screenH() * toY, showCursor)
         return if (ok) StepResult(true, "ok (gesture)") else StepResult(false, "scroll failed")
     }
 
@@ -493,7 +495,7 @@ class AccessibilityAgent : AccessibilityService() {
     private fun screenW(): Int = resources.displayMetrics.widthPixels
     private fun screenH(): Int = resources.displayMetrics.heightPixels
 
-    private fun dispatchPath(path: Path, durationMs: Long): Boolean {
+    private fun dispatchPath(path: Path, durationMs: Long, x1: Float, y1: Float, x2: Float, y2: Float, showCursor: Boolean): Boolean {
         // GestureDescription takes an android.graphics.Path via StrokeDescription directly.
         // Stroke duration drives the gesture — GestureDescription.Builder has no setDuration.
         val gesture = GestureDescription.Builder()
@@ -501,7 +503,9 @@ class AccessibilityAgent : AccessibilityService() {
             .build()
         // Never block the main thread waiting for a main-thread gesture callback.
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return dispatchGesture(gesture, null, null)
+            val dispatched = dispatchGesture(gesture, null, null)
+            if (dispatched && showCursor) ActionCursor.showGesture(this, x1, y1, x2, y2, durationMs)
+            return dispatched
         }
         val latch = CountDownLatch(1)
         val completed = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -520,6 +524,7 @@ class AccessibilityAgent : AccessibilityService() {
             null
         )
         if (!dispatched) return false
+        if (showCursor) ActionCursor.showGesture(this, x1, y1, x2, y2, durationMs)
         return try {
             latch.await(2, TimeUnit.SECONDS) && completed.get()
         } catch (t: InterruptedException) {

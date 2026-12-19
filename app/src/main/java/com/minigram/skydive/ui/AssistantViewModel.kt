@@ -134,7 +134,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
 
     private val cursorCallbacks = object : FloatingCursor.Callbacks {
         override fun onTalk() {
-            if (permissions.value.mic) toggleListening() else openApp()
+            if (!permissions.value.mic) openApp()
+            else if (!state.value.listening) startListening()
         }
 
         override fun onStop() {

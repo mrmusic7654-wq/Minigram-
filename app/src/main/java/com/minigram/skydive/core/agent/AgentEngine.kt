@@ -28,6 +28,7 @@ import com.minigram.skydive.core.tts.GroqVoicePlayer
 import com.minigram.skydive.core.tts.TtsManager
 import com.minigram.skydive.core.tts.VoiceOutput
 import com.minigram.skydive.overlay.PointerOverlay
+import com.minigram.skydive.overlay.ActionCursor
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
@@ -291,6 +292,7 @@ object AgentEngine {
         activeLlm = null
         voice?.stop()
         PointerOverlay.hide()
+        ActionCursor.hide()
         _state.update {
             it.copy(
                 pending = null,
@@ -670,7 +672,7 @@ object AgentEngine {
                     setPhase(gen, Phase.ACTING)
                     val steps = mutableListOf<Step>()
                     var denied = false
-                    for (action in parsed.actions) {
+                    for ((index, action) in parsed.actions.withIndex()) {
                         if (gen != generation) break
                         // Confirmation is for this action only, immediately before execution.
                         // Harmless timing/completion markers do not require a prompt.
@@ -706,11 +708,12 @@ object AgentEngine {
                         log(if (last.ok) LogKind.ACTION else LogKind.WARN, (if (last.ok) "✓ " else "✗ ") + last.label)
                         // A later step may depend on this one; never continue a failed plan.
                         if (!result.first) break
-                        delay(settings.actionSpeed.delayMs)
+                        if (index < parsed.actions.lastIndex) delay(settings.actionSpeed.delayMs)
                     }
                     _state.update { it.copy(currentAction = "") }
                     if (denied) break
-                    delay(450) // let the screen settle before the next capture
+                    // Give the UI time to settle, without an extra full action delay.
+                    delay(settings.actionSpeed.delayMs.coerceIn(200, 450))
                     acted = steps.isNotEmpty()
                     allOk = steps.isNotEmpty() && steps.all { it.ok }
                     if (!allOk) failedPasses++ else failedPasses = 0
@@ -793,7 +796,7 @@ object AgentEngine {
             else -> {
                 val a11y = AccessibilityAgent.instance
                     ?: return false to "accessibility service not enabled"
-                val r = withContext(Dispatchers.Default) { a11y.execute(action, settings.actionSpeed) }
+                val r = withContext(Dispatchers.Default) { a11y.execute(action, settings.actionSpeed, settings.floatingCursor) }
                 r.ok to r.detail
             }
         }

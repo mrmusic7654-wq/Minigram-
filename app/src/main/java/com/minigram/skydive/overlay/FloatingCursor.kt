@@ -6,12 +6,12 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
-import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -64,9 +64,6 @@ object FloatingCursor {
         val app = context.applicationContext
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val sizePx = dp(app, 54f).toInt()
-        val screenW = app.resources.displayMetrics.widthPixels
-        val screenH = app.resources.displayMetrics.heightPixels
-
         val params = WindowManager.LayoutParams(
             sizePx, sizePx,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -81,16 +78,20 @@ object FloatingCursor {
 
         val view = CursorArrowView(app)
         view.onTap = { toggleMenu(app) }
-        view.onDrag = { rawX, rawY ->
-            // Keep the cursor on screen — dragging can no longer push it off the edge.
-            params.x = (rawX - sizePx / 2f).toInt().coerceIn(0, (screenW - sizePx).coerceAtLeast(0))
-            params.y = (rawY - sizePx / 2f).toInt().coerceIn(0, (screenH - sizePx).coerceAtLeast(0))
+        var dragStartX = 0
+        var dragStartY = 0
+        view.onDragStart = { dragStartX = params.x; dragStartY = params.y }
+        view.onDrag = { dx, dy ->
+            // Preserve the grab offset and use current dimensions after rotation.
+            val screenW = app.resources.displayMetrics.widthPixels
+            val screenH = app.resources.displayMetrics.heightPixels
+            params.x = (dragStartX + dx).toInt().coerceIn(0, (screenW - sizePx).coerceAtLeast(0))
+            params.y = (dragStartY + dy).toInt().coerceIn(0, (screenH - sizePx).coerceAtLeast(0))
             try { wm.updateViewLayout(view, params) } catch (_: Exception) {}
             // Keep an open menu glued to the cursor.
             menuView?.let { menu ->
                 (menu.layoutParams as? WindowManager.LayoutParams)?.let { mp ->
-                    mp.x = params.x + sizePx + dp(app, 10f).toInt()
-                    mp.y = params.y
+                    positionMenu(app, params, menu, mp)
                     try { wm.updateViewLayout(menu, mp) } catch (_: Exception) {}
                 }
             }
@@ -148,9 +149,10 @@ object FloatingCursor {
                 typeface = android.graphics.Typeface.MONOSPACE
                 setPadding(dp(app, 14f).toInt(), dp(app, 9f).toInt(), dp(app, 14f).toInt(), dp(app, 9f).toInt())
                 setOnClickListener {
-                    onClick()
-                    runCatching { wm.removeView(this@apply) }
+                    // Remove the overlay container, not this child TextView.
                     menuView = null
+                    runCatching { wm.removeView(menu) }
+                    onClick()
                 }
             }
 
@@ -159,9 +161,6 @@ object FloatingCursor {
         menu.addView(item("BOX", "#B26BFF") { callbacks?.onToggleBox() })
         menu.addView(item("HIDE", "#00F0FF") { callbacks?.onHide() })
 
-        val density = app.resources.displayMetrics.density
-        val screenW = app.resources.displayMetrics.widthPixels
-        val screenH = app.resources.displayMetrics.heightPixels
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -176,15 +175,20 @@ object FloatingCursor {
         try {
             wm.addView(menu, params)
             menuView = menu
-            // Clamp the menu fully on-screen (it can flip left/above the cursor).
-            menu.measure(0, 0)
-            val mw = menu.measuredWidth
-            val mh = menu.measuredHeight
-            params.x = params.x.coerceIn(0, (screenW - mw).coerceAtLeast(0))
-            params.y = params.y.coerceIn(0, (screenH - mh).coerceAtLeast(0))
+            positionMenu(app, anchor, menu, params)
             wm.updateViewLayout(menu, params)
         } catch (_: Exception) {
         }
+    }
+
+    private fun positionMenu(context: Context, anchor: WindowManager.LayoutParams, menu: View, params: WindowManager.LayoutParams) {
+        menu.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val dm = context.resources.displayMetrics
+        val right = anchor.x + anchor.width + dp(context, 8f).toInt()
+        params.x = (if (right + menu.measuredWidth <= dm.widthPixels) right
+            else anchor.x - menu.measuredWidth - dp(context, 8f).toInt())
+            .coerceIn(0, (dm.widthPixels - menu.measuredWidth).coerceAtLeast(0))
+        params.y = anchor.y.coerceIn(0, (dm.heightPixels - menu.measuredHeight).coerceAtLeast(0))
     }
 
     private fun dp(context: Context, value: Float): Float =
@@ -195,6 +199,7 @@ object FloatingCursor {
     /** Classic arrow pointer, neon-filled with a cyan outline and magenta glow. */
     private class CursorArrowView(context: Context) : View(context) {
         var onTap: (() -> Unit)? = null
+        var onDragStart: (() -> Unit)? = null
         var onDrag: ((Float, Float) -> Unit)? = null
         var onLongPress: (() -> Unit)? = null
 
@@ -212,11 +217,17 @@ object FloatingCursor {
         }
         private val path = Path()
 
-        private var downAt = 0L
         private var downX = 0f
         private var downY = 0f
         private var dragged = false
         private var longFired = false
+        private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        private val longPress = Runnable {
+            if (!dragged) {
+                longFired = true
+                onLongPress?.invoke()
+            }
+        }
 
         init {
             // Shadows require a software layer.
@@ -245,37 +256,47 @@ object FloatingCursor {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downAt = SystemClock.uptimeMillis()
                     downX = event.rawX
                     downY = event.rawY
                     dragged = false
                     longFired = false
+                    onDragStart?.invoke()
+                    postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dist = hypot(event.rawX - downX, event.rawY - downY)
-                    if (dist > 12f) dragged = true
-                    if (dragged) {
-                        onDrag?.invoke(event.rawX, event.rawY)
-                    } else if (!longFired && SystemClock.uptimeMillis() - downAt > 500) {
-                        longFired = true
-                        onLongPress?.invoke()
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (!dragged && hypot(dx, dy) > touchSlop) {
+                        dragged = true
+                        removeCallbacks(longPress)
                     }
+                    if (dragged) onDrag?.invoke(dx, dy)
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!dragged && !longFired && SystemClock.uptimeMillis() - downAt < 500) {
+                    removeCallbacks(longPress)
+                    if (!dragged && !longFired) {
                         performClick()
-                        onTap?.invoke()
                     }
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(longPress)
                     return true
                 }
             }
             return super.onTouchEvent(event)
         }
 
+        override fun onDetachedFromWindow() {
+            removeCallbacks(longPress)
+            super.onDetachedFromWindow()
+        }
+
         override fun performClick(): Boolean {
             super.performClick()
+            onTap?.invoke()
             return true
         }
     }
