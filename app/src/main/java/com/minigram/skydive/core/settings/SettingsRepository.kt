@@ -73,7 +73,7 @@ data class AppSettings(
     val language: String = "",
     val customInstructions: String = "",
     val screenContext: ScreenContextMode = ScreenContextMode.TREE,
-    val approval: ApprovalMode = ApprovalMode.ALWAYS,
+    val approval: ApprovalMode = ApprovalMode.NEVER,
     val actionSpeed: ActionSpeed = ActionSpeed.BALANCED,
     val handsFree: Boolean = true,
     val earlyStart: Boolean = true,
@@ -122,6 +122,15 @@ class SettingsRepository private constructor(context: Context) {
     } catch (t: Throwable) {
         Log.w(TAG, "EncryptedSharedPreferences unavailable, falling back to plain prefs")
         context.getSharedPreferences("skydive_settings_plain", Context.MODE_PRIVATE)
+    }
+
+    // One-time migration: previous versions enabled approval on every action. Turn it
+    // off for existing installs too; an explicit choice made afterwards is preserved.
+    init {
+        if (!prefs.getBoolean(KEY_APPROVAL_RESET_V1, false)) {
+            prefs.edit().putString(KEY_APPROVAL, ApprovalMode.NEVER.name)
+                .putBoolean(KEY_APPROVAL_RESET_V1, true).apply()
+        }
     }
 
     private val _settings = MutableStateFlow(load())
@@ -222,6 +231,7 @@ class SettingsRepository private constructor(context: Context) {
         private const val KEY_INSTRUCTIONS = "instructions"
         private const val KEY_SCREEN = "screen_context"
         private const val KEY_APPROVAL = "approval"
+        private const val KEY_APPROVAL_RESET_V1 = "approval_reset_v1"
         private const val KEY_SPEED = "speed"
         private const val KEY_HANDS_FREE = "hands_free"
         private const val KEY_EARLY_START = "early_start"

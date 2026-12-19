@@ -13,12 +13,13 @@ identity: identical controls and in-app navigation can still be ambiguous. Coord
 and gesture actions cannot be validated against an element. A failed action now stops
 its remaining batch, but actions already performed cannot be rolled back.
 
-New installations default to **Always** approval, immediately before each action
-(except wait and done). Existing approval preferences are preserved. Risky-only relies
-on the model to flag consequential taps and cannot reliably identify send, delete,
-purchase, or security changes. Never disables approval. Approval is not a security
-boundary: labels and coordinates can be ambiguous, and screen text can contain prompt
-injection. Stop immediately if behavior is unexpected.
+Approval prompts are disabled by default, including for existing installations on the
+first run after this change. The agent can send messages, delete data, or make purchases
+without pausing. You can explicitly turn **Always** approval back on in Settings; it asks
+before each action except wait and done. Risky-only relies on the model to flag
+consequential taps and cannot reliably identify send, delete, purchase, or security
+changes. Approval is not a security boundary: labels and coordinates can be ambiguous,
+and screen text can contain prompt injection. Stop immediately if behavior is unexpected.
 
 Provider keys no longer carry over to a new provider. If you previously switched
 providers, inspect stored keys and rotate any key that may have been sent to the wrong

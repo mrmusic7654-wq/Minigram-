@@ -433,7 +433,7 @@ private fun AgentCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
             onSelect = { m -> onUpdate { it.copy(approval = m) } },
         )
         Text(
-            "Always asks before each action. Risky-only depends on the model to flag consequential taps; Never runs without approval.",
+            "Approval is off by default. Actions may send messages, delete data, or make purchases without asking. You can turn approval back on here.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -2,11 +2,17 @@ package com.minigram.skydive.core.agent
 
 import com.minigram.skydive.core.llm.AgentAction
 import com.minigram.skydive.core.settings.ApprovalMode
+import com.minigram.skydive.core.settings.AppSettings
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApprovalPolicyTest {
+    @Test fun freshSettingsRunWithoutApproval() {
+        val action = AgentAction("tap", confirm = true)
+        assertFalse(ApprovalPolicy.requiresApproval(AppSettings().approval, action))
+    }
+
     @Test fun alwaysRequiresEachRealAction() {
         assertTrue(ApprovalPolicy.requiresApproval(ApprovalMode.ALWAYS, AgentAction("tap", ref = 1)))
         assertTrue(ApprovalPolicy.requiresApproval(ApprovalMode.ALWAYS, AgentAction("open_app")))

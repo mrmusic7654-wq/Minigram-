@@ -21,7 +21,7 @@ phone**, from **Android 9 (API 28)** up, with **BYOK** (your own model key), sid
 | Screen Recording → sees your screen | **MediaProjection** snapshot per turn (optional) + always-on **accessibility tree** |
 | Accessibility → clicks & types | `AccessibilityService`: tap / long-press / swipe / scroll / type / set-text / back / home / recents / notifications / open app / wait |
 | Guide mode: point & circle | `pointer` action → pulsing **overlay marker** |
-| Pauses before consequential actions | **Per-action approval** (Always / Risky-only / Never); password fields refused outright |
+| Pauses before consequential actions | **Approval off by default** (optional Always / Risky-only); password fields refused outright |
 | Stop / Esc×2 / your input wins | Stop button (app + notification) + **barge-in** — talking interrupts speech, actions and requests |
 | Action speed Deliberate/Balanced/Fast | Same three tiers → 900 / 450 / 120 ms between actions |
 | Custom instructions | System-prompt appendix in Settings |
@@ -73,8 +73,9 @@ Keep your keystore and passwords private; use the debug APK for local testing.
   agent **re-reads the screen between steps** until the task is done (up to 4 passes).
 - Watch the **transcript**: partials appear live (italic teal), the reply streams in, action
   chips (`✓ tap @12`, `✗ … stale`) show what actually ran.
-- By default, before each action an **Approve / Deny** sheet appears — in
-  hands-free mode just say **“yes”** or **“no”** (auto-denies after 60 s otherwise).
+- Actions run without approval by default. To ask before actions again, choose **Always**
+  or **Risky actions only** in Settings → Agent → Approval. When enabled, unanswered
+  approvals are denied after 60 seconds.
 - **Talk to interrupt** (barge-in) or hit **Stop** (top bar or notification) anytime.
 - Type instead of speaking with the bottom composer — same powers.
 
@@ -220,11 +221,12 @@ app/src/main/java/com/minigram/skydive/
 ## License / use
 
 Personal, sideload use. The accessibility agent can control your whole phone — watch it
-while it works, keep approvals on, and enjoy the dive. 🤿
+while it works, and use the stop control if needed. 🤿
 
 ### Safety limitations
 
 Read the [safety review](docs/SECURITY_REVIEW.md) before enabling screen access or
-hands-free actions. In particular, risky-only approvals rely on the model identifying
-consequential actions; use **Always** approval for stronger oversight. Screenshots and
+hands-free actions. Actions run without approval by default, including consequential ones;
+you can enable **Always** approval for stronger oversight. Risky-only approvals rely on
+the model identifying consequential actions. Screenshots and
 ordinary screen text can contain sensitive information and are sent to your provider.
