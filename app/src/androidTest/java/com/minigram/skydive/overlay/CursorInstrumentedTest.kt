@@ -1,5 +1,6 @@
 package com.minigram.skydive.overlay
 
+import android.app.UiAutomation
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -35,7 +36,7 @@ class CursorInstrumentedTest {
     private val context: Context get() = instrumentation.targetContext
 
     private fun shell(command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES).executeShellCommand(command))
             .bufferedReader().use { it.readText().trim() }
 
     private fun member(name: String): Any? = FloatingCursor::class.java.getDeclaredField(name).let {
@@ -63,6 +64,9 @@ class CursorInstrumentedTest {
                 val cursor = member("cursorView") as View
                 assertTrue(cursor.isAttachedToWindow)
                 cursor.performClick()
+            }
+            compose.runOnIdle {
+                val cursor = member("cursorView") as View
                 val menu = member("menuView") as LinearLayout
                 assertTrue(menu.isAttachedToWindow)
                 menu.getChildAt(1).performClick() // STOP
