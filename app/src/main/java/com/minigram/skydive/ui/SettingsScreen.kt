@@ -165,7 +165,7 @@ fun SettingsScreen(
                 Text(
                     "SkyDive 1.0 · personal build · no telemetry, no backend.\n" +
                         "Requests go straight from this phone to the provider you chose. " +
-                        "API keys are stored encrypted with the Android Keystore.",
+                        "Keys use Android Keystore encryption when available; otherwise they are stored in private app preferences.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -233,7 +233,7 @@ private fun ConnectionCard(
                         settings.provider == Provider.GEMINI ->
                             "Google AI Studio key — each provider's key is remembered separately."
                         else ->
-                            "Stored encrypted on-device. Each provider's key is remembered separately."
+                            "Each provider has its own key slot. Keystore encryption is used when available."
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -246,6 +246,11 @@ private fun ConnectionCard(
             label = { Text("Base URL") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            "HTTPS is required except for keyless custom HTTP servers. HTTP exposes prompts and screen data to the network.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
             value = settings.model,
@@ -426,6 +431,11 @@ private fun AgentCard(settings: AppSettings, onUpdate: ((AppSettings) -> AppSett
             options = ApprovalMode.entries.map { it.label to it },
             selected = settings.approval,
             onSelect = { m -> onUpdate { it.copy(approval = m) } },
+        )
+        Text(
+            "Always asks before each action. Risky-only depends on the model to flag consequential taps; Never runs without approval.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         DropdownSetting(
             label = "Action speed",

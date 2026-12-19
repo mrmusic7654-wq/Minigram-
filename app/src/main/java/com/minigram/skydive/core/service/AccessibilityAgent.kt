@@ -55,6 +55,7 @@ class AccessibilityAgent : AccessibilityService() {
 
     /** Label per ref from the capture the model saw — used to re-validate refs mid-chain. */
     private var refLabels: Map<Int, String> = emptyMap()
+    private var capturedPackages: List<String> = emptyList()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -80,13 +81,21 @@ class AccessibilityAgent : AccessibilityService() {
         return "${root.packageName ?: "?"} / ${root.className ?: "?"}"
     }
 
+    /** Label from the snapshot the model saw, for the approval prompt. */
+    fun capturedLabel(ref: Int): String? = refLabels[ref]?.takeIf { it.isNotBlank() }
+
     /**
      * Numbered, compressed dump of every important on-screen element:
      * `[@3] Button "Search" click focus (540,100,200,80)`.
      */
     fun captureTree(): String? {
         val windows = externalWindows()
-        if (windows.isEmpty()) return null
+        if (windows.isEmpty()) {
+            refMap = emptyMap()
+            refLabels = emptyMap()
+            capturedPackages = emptyList()
+            return null
+        }
         val sb = StringBuilder()
         val map = HashMap<Int, Rect>()
         val labels = HashMap<Int, String>()
@@ -102,6 +111,7 @@ class AccessibilityAgent : AccessibilityService() {
         }
         refMap = map
         refLabels = labels
+        capturedPackages = windows.map { it.root?.packageName?.toString().orEmpty() }
         return if (sb.isBlank()) null else sb.toString().trimEnd()
     }
 
@@ -131,7 +141,8 @@ class AccessibilityAgent : AccessibilityService() {
         } catch (t: Throwable) {
             ""
         }
-        val label = text.ifBlank { desc }.ifBlank { hint }
+        // Never transmit password field contents, even if an app exposes them as text.
+        val label = if (node.isPassword) "[password field]" else text.ifBlank { desc }.ifBlank { hint }
         val interactive = node.isClickable || node.isLongClickable || node.isEditable ||
             node.isCheckable || node.isScrollable
         val important = interactive || (node.isFocusable && label.isNotBlank()) || label.isNotBlank()
@@ -245,19 +256,20 @@ class AccessibilityAgent : AccessibilityService() {
             val oldLabel = refLabels[ref].orEmpty()
             // Re-read the screen: if the element moved, vanished or the number now
             // belongs to something else, abort loudly instead of tapping a stranger.
-            refreshRefs()
-            if (!stillMatches(oldLabel, bounds, ref)) return null
-            val fresh = refMap[ref] ?: return null
+            val freshRefs = refreshRefs() ?: return null
+            if (!stillMatches(oldLabel, bounds, ref, freshRefs)) return null
+            val fresh = freshRefs.first[ref] ?: return null
             return fresh.centerX() to fresh.centerY()
         }
         val x = action.x ?: return null
         val y = action.y ?: return null
-        return (x * screenW()).roundToInt() to (y * screenH()).roundToInt()
+        if (!ReferenceSafety.validCoordinate(x) || !ReferenceSafety.validCoordinate(y)) return null
+        return (x * (screenW() - 1)).roundToInt() to (y * (screenH() - 1)).roundToInt()
     }
 
-    private fun refreshRefs() {
+    private fun refreshRefs(): Pair<Map<Int, Rect>, Map<Int, String>>? {
         val windows = externalWindows()
-        if (windows.isEmpty()) return
+        if (windows.isEmpty() || windows.map { it.root?.packageName?.toString().orEmpty() } != capturedPackages) return null
         val map = HashMap<Int, Rect>()
         val labels = HashMap<Int, String>()
         val seen = HashSet<String>()
@@ -267,28 +279,28 @@ class AccessibilityAgent : AccessibilityService() {
             val root = w.root ?: return@forEach
             ref = walk(root, 0, sb, map, labels, seen, ref)
         }
-        refMap = map
-        refLabels = labels
+        return map to labels
     }
 
     /**
      * After a re-capture, ref numbers are reassigned from scratch — the same number can
      * point at a completely different element once the screen changed. Accept the tap only
-     * when the element still looks like the one the model planned around (same label, or —
-     * for label-less icon controls — roughly the same spot).
+     * when the label and position still match the element the model planned around.
      */
-    private fun stillMatches(oldLabel: String, oldBounds: Rect, ref: Int): Boolean {
-        val fresh = refMap[ref] ?: return false
-        if (oldLabel.isNotBlank()) return oldLabel == refLabels[ref]
-        return fresh.centerX() in oldBounds.left..oldBounds.right &&
-            fresh.centerY() in oldBounds.top..oldBounds.bottom
+    private fun stillMatches(oldLabel: String, oldBounds: Rect, ref: Int, freshRefs: Pair<Map<Int, Rect>, Map<Int, String>>): Boolean {
+        val fresh = freshRefs.first[ref] ?: return false
+        // Both identity and position must match: labels alone are often duplicated.
+        return ReferenceSafety.matches(oldLabel, freshRefs.second[ref], oldBounds.left, oldBounds.top,
+            oldBounds.right, oldBounds.bottom, fresh.centerX(), fresh.centerY())
     }
 
     private fun swipe(action: AgentAction): StepResult {
-        val x1 = (action.x ?: 0.5f) * screenW()
-        val y1 = (action.y ?: 0.7f) * screenH()
-        val x2 = (action.toX ?: action.x ?: 0.5f) * screenW()
-        val y2 = (action.toY ?: 0.3f) * screenH()
+        val coords = listOf(action.x ?: 0.5f, action.y ?: 0.7f, action.toX ?: action.x ?: 0.5f, action.toY ?: 0.3f)
+        if (coords.any { !ReferenceSafety.validCoordinate(it) }) return StepResult(false, "invalid swipe coordinates")
+        val x1 = (action.x ?: 0.5f) * (screenW() - 1)
+        val y1 = (action.y ?: 0.7f) * (screenH() - 1)
+        val x2 = (action.toX ?: action.x ?: 0.5f) * (screenW() - 1)
+        val y2 = (action.toY ?: 0.3f) * (screenH() - 1)
         val path = Path().apply {
             moveTo(x1, y1)
             lineTo(x2, y2)
@@ -298,6 +310,8 @@ class AccessibilityAgent : AccessibilityService() {
     }
 
     private fun scroll(direction: String): StepResult {
+        if (!direction.equals("up", true) && !direction.equals("down", true))
+            return StepResult(false, "invalid scroll direction")
         val action = if (direction.equals("up", true)) {
             AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         } else {
@@ -400,12 +414,12 @@ class AccessibilityAgent : AccessibilityService() {
         if (ref == null) return typeIntoFocused(text)
         val bounds = refMap[ref] ?: return StepResult(false, "element no longer on screen")
         val oldLabel = refLabels[ref].orEmpty()
-        refreshRefs()
-        if (!stillMatches(oldLabel, bounds, ref)) {
+        val freshRefs = refreshRefs() ?: return StepResult(false, "screen changed")
+        if (!stillMatches(oldLabel, bounds, ref, freshRefs)) {
             return StepResult(false, "element changed on screen")
         }
-        val fresh = refMap[ref] ?: return StepResult(false, "element no longer on screen")
-        val node = findEditableAt(fresh) ?: findEditableAt(bounds)
+        val fresh = freshRefs.first[ref] ?: return StepResult(false, "element no longer on screen")
+        val node = findEditableAt(fresh)
             ?: return StepResult(false, "element is not a text field")
         if (node.isPassword) return StepResult(false, "refusing to type into a password field")
         return setText(node, text)
@@ -490,10 +504,12 @@ class AccessibilityAgent : AccessibilityService() {
             return dispatchGesture(gesture, null, null)
         }
         val latch = CountDownLatch(1)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
         val dispatched = dispatchGesture(
             gesture,
             object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
+                    completed.set(true)
                     latch.countDown()
                 }
 
@@ -505,9 +521,9 @@ class AccessibilityAgent : AccessibilityService() {
         )
         if (!dispatched) return false
         return try {
-            latch.await(2, TimeUnit.SECONDS)
-            true
+            latch.await(2, TimeUnit.SECONDS) && completed.get()
         } catch (t: InterruptedException) {
+            Thread.currentThread().interrupt()
             false
         }
     }

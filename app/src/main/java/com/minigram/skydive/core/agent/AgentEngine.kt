@@ -14,7 +14,6 @@ import com.minigram.skydive.core.screen.ScreenCapturer
 import com.minigram.skydive.core.service.AccessibilityAgent
 import com.minigram.skydive.core.settings.ActionSpeed
 import com.minigram.skydive.core.settings.AppSettings
-import com.minigram.skydive.core.settings.ApprovalMode
 import com.minigram.skydive.core.settings.ScreenContextMode
 import com.minigram.skydive.core.settings.SettingsRepository
 import com.minigram.skydive.core.settings.SttEngine
@@ -668,56 +667,53 @@ object AgentEngine {
                 var acted = false
                 var allOk = true
                 if (parsed.actions.isNotEmpty() && gen == generation) {
-                    val risky = parsed.actions.any { it.isRisky }
-                    val needsApproval = when (settings.approval) {
-                        ApprovalMode.ALWAYS -> true
-                        ApprovalMode.RISKY -> risky
-                        ApprovalMode.NEVER -> false
-                    }
-                    var approved = true
-                    if (needsApproval) {
-                        setPhase(gen, Phase.CONFIRMING)
-                        val decision = CompletableDeferred<Boolean>()
-                        approval = decision
-                        _state.update {
-                            it.copy(pending = PendingBatch(parsed.actions, approvalReason(parsed.actions)))
+                    setPhase(gen, Phase.ACTING)
+                    val steps = mutableListOf<Step>()
+                    var denied = false
+                    for (action in parsed.actions) {
+                        if (gen != generation) break
+                        // Confirmation is for this action only, immediately before execution.
+                        // Harmless timing/completion markers do not require a prompt.
+                        val needsApproval = ApprovalPolicy.requiresApproval(settings.approval, action)
+                        if (needsApproval) {
+                            setPhase(gen, Phase.CONFIRMING)
+                            val decision = CompletableDeferred<Boolean>()
+                            approval = decision
+                            _state.update {
+                                it.copy(pending = PendingBatch(listOf(action), approvalReason(listOf(action))))
+                            }
+                            val outcome = withTimeoutOrNull(APPROVAL_TIMEOUT_MS) { decision.await() }
+                            _state.update { it.copy(pending = null) }
+                            approval = null
+                            if (gen != generation) return
+                            if (outcome != true) {
+                                notice(if (outcome == null) "Approval timed out — denied." else "Action denied — remaining steps cancelled.")
+                                denied = true
+                                break
+                            }
+                            setPhase(gen, Phase.ACTING)
                         }
-                        val outcome = withTimeoutOrNull(APPROVAL_TIMEOUT_MS) { decision.await() }
-                        approved = outcome ?: false
-                        _state.update { it.copy(pending = null) }
-                        approval = null
-                        if (gen != generation) return
-                        if (!approved) {
-                            notice(
-                                if (outcome == null) "Approval timed out — denied."
-                                else "Cancelled — nothing was tapped.",
+                        _state.update { it.copy(currentAction = action.label()) }
+                        val result = executeOne(action, settings)
+                        steps.add(
+                            Step(
+                                label = action.label() + if (!result.first && result.second.isNotBlank()) " · ${result.second}" else "",
+                                ok = result.first,
                             )
-                        }
+                        )
+                        updateMessage(assistantId) { m -> m.copy(steps = steps.toList()) }
+                        val last = steps.last()
+                        log(if (last.ok) LogKind.ACTION else LogKind.WARN, (if (last.ok) "✓ " else "✗ ") + last.label)
+                        // A later step may depend on this one; never continue a failed plan.
+                        if (!result.first) break
+                        delay(settings.actionSpeed.delayMs)
                     }
-                    if (approved && gen == generation) {
-                        setPhase(gen, Phase.ACTING)
-                        val steps = mutableListOf<Step>()
-                        for (action in parsed.actions) {
-                            if (gen != generation) break
-                            _state.update { it.copy(currentAction = action.label()) }
-                            val result = executeOne(action, settings)
-                            steps.add(
-                                Step(
-                                    label = action.label() + if (!result.first && result.second.isNotBlank()) " · ${result.second}" else "",
-                                    ok = result.first,
-                                )
-                            )
-                            updateMessage(assistantId) { m -> m.copy(steps = steps.toList()) }
-                            val last = steps.last()
-                            log(if (last.ok) LogKind.ACTION else LogKind.WARN, (if (last.ok) "✓ " else "✗ ") + last.label)
-                            delay(settings.actionSpeed.delayMs)
-                        }
-                        _state.update { it.copy(currentAction = "") }
-                        delay(450) // let the screen settle before the next capture
-                        acted = true
-                        allOk = steps.isNotEmpty() && steps.all { it.ok }
-                        if (!allOk) failedPasses++ else failedPasses = 0
-                    }
+                    _state.update { it.copy(currentAction = "") }
+                    if (denied) break
+                    delay(450) // let the screen settle before the next capture
+                    acted = steps.isNotEmpty()
+                    allOk = steps.isNotEmpty() && steps.all { it.ok }
+                    if (!allOk) failedPasses++ else failedPasses = 0
                 }
                 if (gen != generation) return
 
@@ -848,11 +844,13 @@ object AgentEngine {
     private fun approvalReason(actions: List<AgentAction>): String {
         val flagged = actions.filter { it.confirm }.map { it.label() }
         val risky = actions.filter { it.isRisky && !it.confirm }.map { it.label() }
-        return when {
+        val reason = when {
             flagged.isNotEmpty() -> "The model flagged: ${flagged.joinToString(", ")}"
             risky.isNotEmpty() -> "Touches text input: ${risky.joinToString(", ")}"
-            else -> "You asked SkyDive to confirm every action batch."
+            else -> "You asked SkyDive to confirm each action."
         }
+        val target = actions.singleOrNull()?.ref?.let { AccessibilityAgent.instance?.capturedLabel(it) }
+        return if (target != null) "$reason\nCaptured target: $target" else reason
     }
 
     // -----------------------------------------------------------------------------------------

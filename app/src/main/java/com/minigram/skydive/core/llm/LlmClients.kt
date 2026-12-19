@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -49,12 +50,26 @@ object LlmClients {
         .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
+        // Never forward prompts or credentials to an unexpected redirect target.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     fun forSettings(settings: AppSettings): LlmClient = when (settings.provider) {
         Provider.ANTHROPIC -> AnthropicClient(http)
         Provider.GEMINI -> GeminiClient(http)
         else -> OpenAiCompatClient(http) // OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM…
+    }
+
+    internal fun validateEndpoint(settings: AppSettings) {
+        val url = settings.baseUrl.toHttpUrlOrNull()
+            ?: throw IOException("Invalid base URL. Use an http or https URL.")
+        if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null) {
+            throw IOException("Base URL must not contain credentials, a query, or a fragment.")
+        }
+        if (!url.isHttps && (settings.provider != Provider.CUSTOM || settings.apiKey.isNotBlank())) {
+            throw IOException("HTTPS is required for provider endpoints and API keys. A keyless custom server may use HTTP.")
+        }
     }
 
     internal fun bodyString(resp: okhttp3.Response): String = try {
@@ -88,6 +103,7 @@ class OpenAiCompatClient(private val http: OkHttpClient) : LlmClient {
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
     ) = withContext(Dispatchers.IO) {
+        LlmClients.validateEndpoint(settings)
         val url = settings.baseUrl.trimEnd('/') + "/chat/completions"
         val payload = JSONObject().apply {
             put("model", settings.model)
@@ -159,6 +175,7 @@ class OpenAiCompatClient(private val http: OkHttpClient) : LlmClient {
     }
 
     override suspend fun test(settings: AppSettings): String = withContext(Dispatchers.IO) {
+        LlmClients.validateEndpoint(settings)
         val url = settings.baseUrl.trimEnd('/') + "/chat/completions"
         val payload = JSONObject()
             .put("model", settings.model)
@@ -204,6 +221,7 @@ class AnthropicClient(private val http: OkHttpClient) : LlmClient {
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
     ) = withContext(Dispatchers.IO) {
+        LlmClients.validateEndpoint(settings)
         val payload = JSONObject().apply {
             put("model", settings.model)
             put("max_tokens", 4096)
@@ -281,6 +299,7 @@ class AnthropicClient(private val http: OkHttpClient) : LlmClient {
     }
 
     override suspend fun test(settings: AppSettings): String = withContext(Dispatchers.IO) {
+        LlmClients.validateEndpoint(settings)
         val payload = JSONObject()
             .put("model", settings.model)
             .put("max_tokens", 16)
@@ -307,7 +326,7 @@ class AnthropicClient(private val http: OkHttpClient) : LlmClient {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Google Gemini: POST {base}/models/{model}:streamGenerateContent?alt=sse&key=…
+// Google Gemini: POST {base}/models/{model}:streamGenerateContent (key in header)
 // ---------------------------------------------------------------------------------------------
 class GeminiClient(private val http: OkHttpClient) : LlmClient {
 
@@ -319,8 +338,8 @@ class GeminiClient(private val http: OkHttpClient) : LlmClient {
 
     private fun endpoint(settings: AppSettings, streaming: Boolean): String {
         val base = settings.baseUrl.trimEnd('/')
-        val q = if (streaming) "?alt=sse&key=" else "?key="
-        return "$base/models/${modelPath(settings)}:streamGenerateContent$q${settings.apiKey}"
+        val method = if (streaming) "streamGenerateContent?alt=sse" else "generateContent"
+        return "$base/models/${modelPath(settings)}:$method"
     }
 
     private fun body(settings: AppSettings, system: String, messages: List<LlmMessage>): JSONObject =
@@ -352,8 +371,9 @@ class GeminiClient(private val http: OkHttpClient) : LlmClient {
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
     ) = withContext(Dispatchers.IO) {
+        LlmClients.validateEndpoint(settings)
         val payload = body(settings, system, messages).toString().toRequestBody(JSON_MEDIA)
-        val req = Request.Builder().url(endpoint(settings, streaming = true)).post(payload).build()
+        val req = Request.Builder().url(endpoint(settings, streaming = true)).addHeader("x-goog-api-key", settings.apiKey).post(payload).build()
 
         val c = http.newCall(req)
         call = c
@@ -396,12 +416,13 @@ class GeminiClient(private val http: OkHttpClient) : LlmClient {
     }
 
     override suspend fun test(settings: AppSettings): String = withContext(Dispatchers.IO) {
+        LlmClients.validateEndpoint(settings)
         val payload = body(
             settings,
             system = "",
             messages = listOf(LlmMessage("user", "Reply with the single word: pong"))
         ).toString().toRequestBody(JSON_MEDIA)
-        val req = Request.Builder().url(endpoint(settings, streaming = false)).post(payload).build()
+        val req = Request.Builder().url(endpoint(settings, streaming = false)).addHeader("x-goog-api-key", settings.apiKey).post(payload).build()
         http.newCall(req).execute().use { resp ->
             val bodyStr = LlmClients.bodyString(resp)
             if (!resp.isSuccessful) throw LlmClients.httpError(resp.code, bodyStr)

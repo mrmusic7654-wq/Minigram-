@@ -482,7 +482,7 @@ private fun ApprovalDialog(
     AlertDialog(
         onDismissRequest = onDeny,
         containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        title = { Text("SkyDive wants to act", color = MaterialTheme.colorScheme.onSurface) },
+        title = { Text("Approve next action", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column {
                 Text(pending.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -490,7 +490,9 @@ private fun ApprovalDialog(
                 LazyColumn(Modifier.heightIn(max = 220.dp)) {
                     items(pending.actions) { action ->
                         Text(
-                            "•  ${action.label()}",
+                            if (action.type in setOf("type_text", "set_text"))
+                                "•  ${action.type}${action.ref?.let { " @$it" } ?: ""}:\n${action.text.orEmpty()}"
+                            else "•  ${action.label()}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(vertical = 2.dp),
@@ -499,7 +501,7 @@ private fun ApprovalDialog(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Hands-free? Just say \u201cyes\u201d to approve or \u201cno\u201d to cancel. " +
+                    "Hands-free? Just say \u201cyes\u201d to approve or \u201cno\u201d to cancel the remaining steps. " +
                         "Otherwise it denies automatically after 60 seconds.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

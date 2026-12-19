@@ -18,12 +18,27 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Release builds are unsigned unless all four signing variables are supplied.
+    val signingValues = listOf("SKYDIVE_KEYSTORE", "SKYDIVE_STORE_PASSWORD", "SKYDIVE_KEY_ALIAS", "SKYDIVE_KEY_PASSWORD")
+        .map { System.getenv(it) }
+    val hasReleaseSigning = signingValues.all { !it.isNullOrBlank() }
+    require(hasReleaseSigning || signingValues.all { it.isNullOrBlank() }) {
+        "Set all SKYDIVE signing variables, or leave all unset for an unsigned release."
+    }
+    if (hasReleaseSigning) {
+        signingConfigs.create("production") {
+            storeFile = file(signingValues[0]!!)
+            storePassword = signingValues[1]
+            keyAlias = signingValues[2]
+            keyPassword = signingValues[3]
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Personal sideload build: debug-signed so `adb install` works out of the box.
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("production")
         }
     }
 

@@ -21,7 +21,7 @@ phone**, from **Android 9 (API 28)** up, with **BYOK** (your own model key), sid
 | Screen Recording → sees your screen | **MediaProjection** snapshot per turn (optional) + always-on **accessibility tree** |
 | Accessibility → clicks & types | `AccessibilityService`: tap / long-press / swipe / scroll / type / set-text / back / home / recents / notifications / open app / wait |
 | Guide mode: point & circle | `pointer` action → pulsing **overlay marker** |
-| Pauses before consequential actions | **Approval dialog** (Always / Risky-only / Never); password fields refused outright |
+| Pauses before consequential actions | **Per-action approval** (Always / Risky-only / Never); password fields refused outright |
 | Stop / Esc×2 / your input wins | Stop button (app + notification) + **barge-in** — talking interrupts speech, actions and requests |
 | Action speed Deliberate/Balanced/Fast | Same three tiers → 900 / 450 / 120 ms between actions |
 | Custom instructions | System-prompt appendix in Settings |
@@ -44,6 +44,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Or open the project in Android Studio → let Gradle sync → Run ▶.
+
+Release builds are unsigned by default. To sign one with your own keystore, set all of
+`SKYDIVE_KEYSTORE` (path), `SKYDIVE_STORE_PASSWORD`, `SKYDIVE_KEY_ALIAS`, and
+`SKYDIVE_KEY_PASSWORD` in your build environment before running `./gradlew assembleRelease`.
+Keep your keystore and passwords private; use the debug APK for local testing.
 
 ## First-run setup (≈2 minutes)
 
@@ -68,7 +73,7 @@ Or open the project in Android Studio → let Gradle sync → Run ▶.
   agent **re-reads the screen between steps** until the task is done (up to 4 passes).
 - Watch the **transcript**: partials appear live (italic teal), the reply streams in, action
   chips (`✓ tap @12`, `✗ … stale`) show what actually ran.
-- When the agent wants to touch text input, an **Approve / Deny** sheet appears — in
+- By default, before each action an **Approve / Deny** sheet appears — in
   hands-free mode just say **“yes”** or **“no”** (auto-denies after 60 s otherwise).
 - **Talk to interrupt** (barge-in) or hit **Stop** (top bar or notification) anytime.
 - Type instead of speaking with the bottom composer — same powers.
@@ -115,8 +120,9 @@ Or open the project in Android Studio → let Gradle sync → Run ▶.
 | **xAI Grok** | `https://api.x.ai/v1` | e.g. `grok-4.7` (flagship) · `grok-4.3` (cheap, 1M context) |
 | OpenAI-compatible / local | yours | Ollama `http://<lan-ip>:11434/v1` (cleartext LAN allowed), LM Studio, vLLM… |
 
-Keys are stored in **EncryptedSharedPreferences** (Android Keystore, AES-256-GCM) and are
-only ever sent to the base URL you configured. **Each provider keeps its own key slot** —
+Keys use **EncryptedSharedPreferences** (Android Keystore, AES-256-GCM) when available;
+if Keystore initialization fails, they fall back to private unencrypted app preferences. Keys are
+sent to the base URL you configured. HTTPS is required except for keyless custom HTTP endpoints; HTTP exposes prompts and screen data to the network. **Each provider keeps its own key slot** —
 switch between OpenAI / Gemini / Groq / … and the right key comes back automatically
 (a Groq key entered for cloud voices also works as the Groq chat key). Clear them anytime
 with *Forget API key*.
@@ -152,7 +158,7 @@ with *Forget API key*.
 - **Speakable replies** — markdown is stripped before TTS (no more reading `**` aloud).
 - **Long-press any message** to copy it; the Log screen has a clear button.
 - **CI runs JVM unit tests** (`ActionParser` contract) on every push and ships both a
-  debug and a debug-signed release APK artifact.
+  debug and an unsigned release APK artifact.
 - **Kill-switch "stop"** — say or type *stop / cancel / abort / never mind…* and a
   running turn halts instantly with no LLM round-trip; with nothing running it just
   acks “Nothing is running.” (the phone analog of DeskDive's double-Escape and
@@ -215,3 +221,10 @@ app/src/main/java/com/minigram/skydive/
 
 Personal, sideload use. The accessibility agent can control your whole phone — watch it
 while it works, keep approvals on, and enjoy the dive. 🤿
+
+### Safety limitations
+
+Read the [safety review](docs/SECURITY_REVIEW.md) before enabling screen access or
+hands-free actions. In particular, risky-only approvals rely on the model identifying
+consequential actions; use **Always** approval for stronger oversight. Screenshots and
+ordinary screen text can contain sensitive information and are sent to your provider.

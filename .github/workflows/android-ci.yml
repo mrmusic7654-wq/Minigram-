@@ -101,7 +101,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
 
-      - name: Build release APK (sideload)
+      - name: Build unsigned release APK
         run: |
           set -o pipefail
           ./gradlew assembleRelease --stacktrace 2>&1 | tee release.log || {
@@ -120,10 +120,10 @@ jobs:
           }
           ls -la app/build/outputs/apk/release/
 
-      - name: Upload release APK
+      - name: Upload unsigned release APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: skydive-release-apk
+          name: skydive-release-unsigned-apk
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14

@@ -73,7 +73,7 @@ data class AppSettings(
     val language: String = "",
     val customInstructions: String = "",
     val screenContext: ScreenContextMode = ScreenContextMode.TREE,
-    val approval: ApprovalMode = ApprovalMode.RISKY,
+    val approval: ApprovalMode = ApprovalMode.ALWAYS,
     val actionSpeed: ActionSpeed = ActionSpeed.BALANCED,
     val handsFree: Boolean = true,
     val earlyStart: Boolean = true,
@@ -176,13 +176,9 @@ class SettingsRepository private constructor(context: Context) {
             // …and restore the incoming provider's key unless the caller set a new one.
             if (next.apiKey == current.apiKey) {
                 val saved = prefs.getString(slot(next.provider), null)
-                next = when {
-                    !saved.isNullOrBlank() -> next.copy(apiKey = saved)
-                    // A Groq key entered for cloud voices doubles as the Groq chat key.
-                    next.provider == Provider.GROQ && current.groqApiKey.isNotBlank() ->
-                        next.copy(apiKey = current.groqApiKey)
-                    else -> next
-                }
+                next = next.copy(apiKey = ProviderKeySelection.incoming(
+                    saved, next.provider == Provider.GROQ, current.groqApiKey
+                ))
             }
         }
         _settings.value = next
