@@ -17,3 +17,17 @@ captures/
 # Signing (never commit personal keystores)
 *.keystore
 *.jks
+
+# Video pipeline (generated per run; inputs script.md/plan.json/voiceover.* stay tracked)
+video/projects/*/work/
+video/projects/*/out/
+video/projects/*/footage/
+video/projects/*/voiceover.tts.*
+video/projects/*/words.json
+video/projects/*/licenses.jsonl
+instabox-out/
+.venv-video/
+
+# Python
+__pycache__/
+*.pyc

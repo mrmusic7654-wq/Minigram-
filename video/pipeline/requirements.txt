@@ -1,0 +1,7 @@
+# Video pipeline dependencies (stages: tts, transcribe, render, captions...)
+Pillow>=10.0
+edge-tts>=7.0
+faster-whisper>=1.1
+requests>=2.31
+# ffmpeg binary for environments without a system ffmpeg (CI has one already)
+imageio-ffmpeg>=0.5
