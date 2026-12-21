@@ -43,6 +43,8 @@ jobs:
     if: ${{ github.event_name == 'push' || inputs.engine == 'github' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write   # publish out/ to the video-artifacts branch
     env:
       STAGES: ${{ inputs.stages || 'all' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
@@ -111,6 +113,44 @@ jobs:
           path: video/projects/${{ steps.pick.outputs.project }}/out/
           if-no-files-found: warn
           retention-days: 30
+
+      # The hosted artifact store redirects to a blob host that some
+      # sandboxes block — mirror out/ to a git branch as well so the
+      # result is fetchable with plain `git fetch` from anywhere.
+      - name: Publish out/ to video-artifacts branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROJECT: ${{ steps.pick.outputs.project }}
+        run: |
+          set -euo pipefail
+          SRC="video/projects/$PROJECT/out"
+          if [ ! -f "$SRC/final.mp4" ]; then
+            echo "no final.mp4 — skipping publish"
+            exit 0
+          fi
+          git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
+          WORK="$(mktemp -d)"
+          git init -q "$WORK"
+          cd "$WORK"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin video-artifacts 2>/dev/null; then
+            git checkout -q -B video-artifacts FETCH_HEAD
+          else
+            git checkout -q --orphan video-artifacts
+          fi
+          rm -rf "video-$PROJECT"
+          mkdir -p "video-$PROJECT"
+          cp -a "$GITHUB_WORKSPACE/$SRC/." "video-$PROJECT/"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "artifact unchanged — nothing to publish"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "artifact: video-$PROJECT run $GITHUB_RUN_ID [skip ci]"
+          git push -q -f origin video-artifacts
+          echo "Published https://github.com/${GITHUB_REPOSITORY}/tree/video-artifacts/video-$PROJECT"
 
   # --------------------------------------------------------------------------
   # Optional: offload to an InstaBox machine (free tier: 1 machine, 4 vCPU).
