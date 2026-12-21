@@ -19,12 +19,20 @@ on:
           - github
           - instabox
         default: github
+  # Auto-render on pushes that touch the video pipeline: picks the project
+  # whose files changed (falls back to _demo) so pipeline fixes re-render
+  # the reference video without needing a manual dispatch.
+  push:
+    branches: [main]
+    paths:
+      - "video/**"
+      - ".github/workflows/video-edit.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: video-edit-${{ inputs.project }}
+  group: video-edit-${{ inputs.project || 'main-push' }}
   cancel-in-progress: false
 
 jobs:
@@ -32,18 +40,45 @@ jobs:
   # Default: GitHub-hosted runner (free + unlimited on this public repo).
   # --------------------------------------------------------------------------
   github:
-    if: ${{ inputs.engine == 'github' }}
+    if: ${{ github.event_name == 'push' || inputs.engine == 'github' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      PROJECT: ${{ inputs.project }}
-      STAGES: ${{ inputs.stages }}
+      STAGES: ${{ inputs.stages || 'all' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       WHISPER_MODEL: small
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick project
+        id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "project=${{ inputs.project }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # push: first video/projects/<name>/ path touched by the push
+          P=""
+          BEFORE="${{ github.event.before }}"
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            RANGE="$BEFORE..${{ github.sha }}"
+          else
+            RANGE="${{ github.sha }}"
+          fi
+          for f in $(git diff --name-only "$RANGE" -- 'video/projects/' 2>/dev/null); do
+            name=$(echo "$f" | awk -F/ 'NF >= 4 {print $3}')
+            case "$name" in
+              ""|*[!A-Za-z0-9._-]*) continue ;;
+            esac
+            P="$name"
+            break
+          done
+          echo "project=${P:-_demo}" >> "$GITHUB_OUTPUT"
+          echo "Selected project: ${P:-_demo}"
 
       - uses: actions/setup-python@v5
         with:
@@ -64,14 +99,16 @@ jobs:
         run: pip install -r video/pipeline/requirements.txt
 
       - name: Run pipeline
+        env:
+          PROJECT: ${{ steps.pick.outputs.project }}
         run: python video/pipeline/run.py --project "$PROJECT" --stages "$STAGES"
 
       - name: Upload video artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: video-${{ inputs.project }}
-          path: video/projects/${{ inputs.project }}/out/
+          name: video-${{ steps.pick.outputs.project }}
+          path: video/projects/${{ steps.pick.outputs.project }}/out/
           if-no-files-found: warn
           retention-days: 30
 
@@ -80,13 +117,13 @@ jobs:
   # Experimental — requires the INSTABOX_API_KEY repo secret.
   # --------------------------------------------------------------------------
   instabox:
-    if: ${{ inputs.engine == 'instabox' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.engine == 'instabox' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
       PROJECT: ${{ inputs.project }}
-      STAGES: ${{ inputs.stages }}
+      STAGES: ${{ inputs.stages || 'all' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
