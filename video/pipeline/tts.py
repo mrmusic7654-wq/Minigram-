@@ -28,7 +28,12 @@ def plain_text(markdown):
 async def _synthesize(text, voice, out_mp3):
     import edge_tts
     words = []
-    com = edge_tts.Communicate(text, voice)
+    # edge-tts >= 7.4 defaults to SentenceBoundary — word timings must be
+    # requested explicitly (older versions don't take the kwarg at all).
+    try:
+        com = edge_tts.Communicate(text, voice, boundary="WordBoundary")
+    except TypeError:
+        com = edge_tts.Communicate(text, voice)
     with open(out_mp3, "wb") as f:
         async for chunk in com.stream():
             if chunk.get("type") == "audio":
@@ -53,11 +58,13 @@ def run(pdir=None, project=None):
         log(f"using provided voiceover: {os.path.basename(existing)} — skipping TTS")
         endgroup()
         return existing
-    if existing and os.path.isfile(words_path):
+    if existing and load_json(words_path, []):
         log(f"reusing generated {os.path.basename(existing)}")
         endgroup()
         return existing
-    # Audio without timings (or nothing): (re)synthesize so words.json exists.
+    # Audio without usable timings (or nothing): (re)synthesize so
+    # words.json gets real word boundaries (edge-tts >= 7.4 needs
+    # boundary="WordBoundary" — see _synthesize).
 
     script_path = os.path.join(pdir, "script.md")
     if not os.path.isfile(script_path):
