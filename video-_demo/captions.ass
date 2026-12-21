@@ -1,0 +1,43 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,DejaVu Sans,73,&H00FFFFFF,&H0000FFFF,&H00000000,&H96000000,1,0,0,0,100,100,0,0,1,6,0,2,60,60,320,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.10,0:00:01.20,Cap,,0,0,0,,Every video on this
+Dialogue: 0,0:00:01.21,0:00:02.16,Cap,,0,0,0,,channel is made by
+Dialogue: 0,0:00:02.17,0:00:03.42,Cap,,0,0,0,,a pipeline that costs
+Dialogue: 0,0:00:03.43,0:00:04.35,Cap,,0,0,0,,zero dollars
+Dialogue: 0,0:00:05.15,0:00:06.70,Cap,,0,0,0,,First a script becomes
+Dialogue: 0,0:00:06.71,0:00:08.09,Cap,,0,0,0,,an edit plan beats
+Dialogue: 0,0:00:08.19,0:00:09.69,Cap,,0,0,0,,keyframes and the words
+Dialogue: 0,0:00:09.70,0:00:10.04,Cap,,0,0,0,,on
+Dialogue: 0,0:00:10.85,0:00:11.69,Cap,,0,0,0,,your screen
+Dialogue: 0,0:00:12.49,0:00:13.79,Cap,,0,0,0,,Then a synthetic voice
+Dialogue: 0,0:00:13.79,0:00:14.74,Cap,,0,0,0,,reads it out loud
+Dialogue: 0,0:00:14.97,0:00:16.02,Cap,,0,0,0,,and every word gets
+Dialogue: 0,0:00:16.03,0:00:16.88,Cap,,0,0,0,,a timestamp
+Dialogue: 0,0:00:17.69,0:00:18.87,Cap,,0,0,0,,A stick figure acts
+Dialogue: 0,0:00:18.88,0:00:20.06,Cap,,0,0,0,,out each beat while
+Dialogue: 0,0:00:20.07,0:00:21.17,Cap,,0,0,0,,stock footage fills the
+Dialogue: 0,0:00:21.18,0:00:21.93,Cap,,0,0,0,,gaps where
+Dialogue: 0,0:00:22.75,0:00:24.13,Cap,,0,0,0,,real footage helps
+Dialogue: 0,0:00:24.94,0:00:25.93,Cap,,0,0,0,,Captions burn in
+Dialogue: 0,0:00:25.95,0:00:27.42,Cap,,0,0,0,,automatically and the whole
+Dialogue: 0,0:00:27.43,0:00:28.36,Cap,,0,0,0,,thing renders on a
+Dialogue: 0,0:00:28.37,0:00:28.81,Cap,,0,0,0,,free
+Dialogue: 0,0:00:29.61,0:00:30.26,Cap,,0,0,0,,runner
+Dialogue: 0,0:00:31.06,0:00:32.35,Cap,,0,0,0,,No editing suite
+Dialogue: 0,0:00:33.15,0:00:34.36,Cap,,0,0,0,,No render farm
+Dialogue: 0,0:00:35.17,0:00:36.07,Cap,,0,0,0,,Just code
+Dialogue: 0,0:00:36.88,0:00:37.77,Cap,,0,0,0,,This is the part
+Dialogue: 0,0:00:37.78,0:00:38.91,Cap,,0,0,0,,where the figure waves
+Dialogue: 0,0:00:39.71,0:00:40.62,Cap,,0,0,0,,So go ahead
+Dialogue: 0,0:00:40.74,0:00:41.55,Cap,,0,0,0,,subscribe

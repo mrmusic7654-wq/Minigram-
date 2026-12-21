@@ -2,7 +2,7 @@
 
 - generated: by the video-edit workflow
 - size: 1080x1920 @ 30 fps
-- video: 42.36s · audio: 42.36s · words: 0
+- video: 42.36s · audio: 42.36s · words: 93
 
 | # | beat | kind | start | end | source |
 |---|---|---|---|---|---|
@@ -16,4 +16,4 @@
 
 ## Words
 
-_no word timings_
+Every video on this channel is made by a pipeline that costs zero dollars First a script becomes an edit plan beats keyframes and the words on your screen Then a synthetic voice reads it out loud and every word gets a timestamp A stick figure acts out each beat while stock footage fills the gaps where real footage helps Captions burn in automatically and the whole thing renders on a free runner No editing suite No render farm Just code This is the part where the figure waves So go ahead subscribe

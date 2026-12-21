@@ -1,1 +1,467 @@
-[]
+[
+  {
+    "word": "Every",
+    "start": 0.1,
+    "end": 0.412
+  },
+  {
+    "word": "video",
+    "start": 0.425,
+    "end": 0.825
+  },
+  {
+    "word": "on",
+    "start": 0.838,
+    "end": 0.938
+  },
+  {
+    "word": "this",
+    "start": 0.95,
+    "end": 1.137
+  },
+  {
+    "word": "channel",
+    "start": 1.15,
+    "end": 1.525
+  },
+  {
+    "word": "is",
+    "start": 1.538,
+    "end": 1.688
+  },
+  {
+    "word": "made",
+    "start": 1.7,
+    "end": 1.938
+  },
+  {
+    "word": "by",
+    "start": 1.95,
+    "end": 2.1
+  },
+  {
+    "word": "a",
+    "start": 2.112,
+    "end": 2.188
+  },
+  {
+    "word": "pipeline",
+    "start": 2.2,
+    "end": 2.788
+  },
+  {
+    "word": "that",
+    "start": 2.8,
+    "end": 2.962
+  },
+  {
+    "word": "costs",
+    "start": 2.975,
+    "end": 3.363
+  },
+  {
+    "word": "zero",
+    "start": 3.375,
+    "end": 3.663
+  },
+  {
+    "word": "dollars",
+    "start": 3.675,
+    "end": 4.287
+  },
+  {
+    "word": "First",
+    "start": 5.15,
+    "end": 5.638
+  },
+  {
+    "word": "a",
+    "start": 5.775,
+    "end": 5.838
+  },
+  {
+    "word": "script",
+    "start": 5.85,
+    "end": 6.275
+  },
+  {
+    "word": "becomes",
+    "start": 6.287,
+    "end": 6.637
+  },
+  {
+    "word": "an",
+    "start": 6.65,
+    "end": 6.8
+  },
+  {
+    "word": "edit",
+    "start": 6.812,
+    "end": 7.05
+  },
+  {
+    "word": "plan",
+    "start": 7.062,
+    "end": 7.412
+  },
+  {
+    "word": "beats",
+    "start": 7.6,
+    "end": 8.025
+  },
+  {
+    "word": "keyframes",
+    "start": 8.188,
+    "end": 8.875
+  },
+  {
+    "word": "and",
+    "start": 9.037,
+    "end": 9.213
+  },
+  {
+    "word": "the",
+    "start": 9.225,
+    "end": 9.312
+  },
+  {
+    "word": "words",
+    "start": 9.325,
+    "end": 9.625
+  },
+  {
+    "word": "on",
+    "start": 9.637,
+    "end": 9.975
+  },
+  {
+    "word": "your",
+    "start": 10.85,
+    "end": 11.075
+  },
+  {
+    "word": "screen",
+    "start": 11.088,
+    "end": 11.625
+  },
+  {
+    "word": "Then",
+    "start": 12.488,
+    "end": 12.75
+  },
+  {
+    "word": "a",
+    "start": 12.762,
+    "end": 12.812
+  },
+  {
+    "word": "synthetic",
+    "start": 12.825,
+    "end": 13.337
+  },
+  {
+    "word": "voice",
+    "start": 13.35,
+    "end": 13.725
+  },
+  {
+    "word": "reads",
+    "start": 13.738,
+    "end": 14.0
+  },
+  {
+    "word": "it",
+    "start": 14.012,
+    "end": 14.087
+  },
+  {
+    "word": "out",
+    "start": 14.1,
+    "end": 14.287
+  },
+  {
+    "word": "loud",
+    "start": 14.3,
+    "end": 14.675
+  },
+  {
+    "word": "and",
+    "start": 14.975,
+    "end": 15.175
+  },
+  {
+    "word": "every",
+    "start": 15.188,
+    "end": 15.463
+  },
+  {
+    "word": "word",
+    "start": 15.475,
+    "end": 15.787
+  },
+  {
+    "word": "gets",
+    "start": 15.8,
+    "end": 15.963
+  },
+  {
+    "word": "a",
+    "start": 15.975,
+    "end": 16.038
+  },
+  {
+    "word": "timestamp",
+    "start": 16.05,
+    "end": 16.825
+  },
+  {
+    "word": "A",
+    "start": 17.688,
+    "end": 17.812
+  },
+  {
+    "word": "stick",
+    "start": 17.825,
+    "end": 18.137
+  },
+  {
+    "word": "figure",
+    "start": 18.15,
+    "end": 18.525
+  },
+  {
+    "word": "acts",
+    "start": 18.538,
+    "end": 18.812
+  },
+  {
+    "word": "out",
+    "start": 18.825,
+    "end": 19.0
+  },
+  {
+    "word": "each",
+    "start": 19.012,
+    "end": 19.25
+  },
+  {
+    "word": "beat",
+    "start": 19.262,
+    "end": 19.587
+  },
+  {
+    "word": "while",
+    "start": 19.825,
+    "end": 20.0
+  },
+  {
+    "word": "stock",
+    "start": 20.012,
+    "end": 20.363
+  },
+  {
+    "word": "footage",
+    "start": 20.375,
+    "end": 20.738
+  },
+  {
+    "word": "fills",
+    "start": 20.75,
+    "end": 21.012
+  },
+  {
+    "word": "the",
+    "start": 21.025,
+    "end": 21.112
+  },
+  {
+    "word": "gaps",
+    "start": 21.125,
+    "end": 21.475
+  },
+  {
+    "word": "where",
+    "start": 21.488,
+    "end": 21.875
+  },
+  {
+    "word": "real",
+    "start": 22.75,
+    "end": 23.113
+  },
+  {
+    "word": "footage",
+    "start": 23.125,
+    "end": 23.512
+  },
+  {
+    "word": "helps",
+    "start": 23.525,
+    "end": 24.075
+  },
+  {
+    "word": "Captions",
+    "start": 24.938,
+    "end": 25.5
+  },
+  {
+    "word": "burn",
+    "start": 25.512,
+    "end": 25.75
+  },
+  {
+    "word": "in",
+    "start": 25.762,
+    "end": 25.875
+  },
+  {
+    "word": "automatically",
+    "start": 25.887,
+    "end": 26.65
+  },
+  {
+    "word": "and",
+    "start": 26.887,
+    "end": 27.025
+  },
+  {
+    "word": "the",
+    "start": 27.038,
+    "end": 27.113
+  },
+  {
+    "word": "whole",
+    "start": 27.125,
+    "end": 27.363
+  },
+  {
+    "word": "thing",
+    "start": 27.375,
+    "end": 27.663
+  },
+  {
+    "word": "renders",
+    "start": 27.675,
+    "end": 28.1
+  },
+  {
+    "word": "on",
+    "start": 28.113,
+    "end": 28.238
+  },
+  {
+    "word": "a",
+    "start": 28.25,
+    "end": 28.3
+  },
+  {
+    "word": "free",
+    "start": 28.312,
+    "end": 28.75
+  },
+  {
+    "word": "runner",
+    "start": 29.613,
+    "end": 30.2
+  },
+  {
+    "word": "No",
+    "start": 31.062,
+    "end": 31.363
+  },
+  {
+    "word": "editing",
+    "start": 31.375,
+    "end": 31.8
+  },
+  {
+    "word": "suite",
+    "start": 31.812,
+    "end": 32.288
+  },
+  {
+    "word": "No",
+    "start": 33.15,
+    "end": 33.462
+  },
+  {
+    "word": "render",
+    "start": 33.475,
+    "end": 33.825
+  },
+  {
+    "word": "farm",
+    "start": 33.837,
+    "end": 34.3
+  },
+  {
+    "word": "Just",
+    "start": 35.175,
+    "end": 35.537
+  },
+  {
+    "word": "code",
+    "start": 35.55,
+    "end": 36.012
+  },
+  {
+    "word": "This",
+    "start": 36.875,
+    "end": 37.163
+  },
+  {
+    "word": "is",
+    "start": 37.175,
+    "end": 37.3
+  },
+  {
+    "word": "the",
+    "start": 37.312,
+    "end": 37.425
+  },
+  {
+    "word": "part",
+    "start": 37.438,
+    "end": 37.712
+  },
+  {
+    "word": "where",
+    "start": 37.725,
+    "end": 37.875
+  },
+  {
+    "word": "the",
+    "start": 37.888,
+    "end": 37.988
+  },
+  {
+    "word": "figure",
+    "start": 38.0,
+    "end": 38.325
+  },
+  {
+    "word": "waves",
+    "start": 38.337,
+    "end": 38.85
+  },
+  {
+    "word": "So",
+    "start": 39.712,
+    "end": 39.987
+  },
+  {
+    "word": "go",
+    "start": 40.0,
+    "end": 40.2
+  },
+  {
+    "word": "ahead",
+    "start": 40.212,
+    "end": 40.562
+  },
+  {
+    "word": "subscribe",
+    "start": 40.737,
+    "end": 41.487
+  }
+]
