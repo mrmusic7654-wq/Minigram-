@@ -14,9 +14,9 @@ def run(pdir=None, project=None):
     pdir = pdir or project_dir(project)
     words_path = os.path.join(pdir, "words.json")
 
-    if os.path.isfile(words_path):
-        n = len(load_json(words_path, []))
-        log(f"words.json already exists ({n} words) — skipping transcription")
+    existing = load_json(words_path, [])
+    if existing:
+        log(f"words.json already exists ({len(existing)} words) — skipping transcription")
         endgroup()
         return
 
@@ -26,10 +26,8 @@ def run(pdir=None, project=None):
         endgroup()
         return
     if os.path.basename(audio).lower().startswith("voiceover.tts."):
-        warn("TTS audio without word timings — captions will be skipped "
-             "(delete voiceover.tts.* to regenerate with timings)")
-        endgroup()
-        return
+        log("recovering word timings for TTS audio with whisper "
+            "(edge-tts returned no boundaries)")
 
     plan = load_json(os.path.join(pdir, "plan.json")) or {}
     model_name = os.environ.get("WHISPER_MODEL", "small")
