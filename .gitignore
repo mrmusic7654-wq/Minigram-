@@ -31,3 +31,6 @@ instabox-out/
 # Python
 __pycache__/
 *.pyc
+
+# Agent deliverables (presented to the user, not repo content)
+deliverables/
