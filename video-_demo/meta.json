@@ -1,0 +1,16 @@
+{
+  "video_duration": 42.36,
+  "audio_duration": 42.36,
+  "size_mb": 2.39,
+  "words": 0,
+  "stock_clips": 0,
+  "segments": [
+    "000_hook.mp4",
+    "001_edit-plan.mp4",
+    "002_voice.mp4",
+    "003_figure.mp4",
+    "004_footage.mp4",
+    "005_captions.mp4",
+    "006_outro.mp4"
+  ]
+}
